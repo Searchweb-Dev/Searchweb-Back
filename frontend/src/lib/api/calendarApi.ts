@@ -100,7 +100,7 @@ export function useCalendarFolders(params: { date: string; q: string; today: str
   });
 }
 
-export function useCalendarLinks(params: { date: string; q: string; folderId: number | null; today: string } | null) {
+export function useCalendarLinks(params: { date: string; q: string; folderId: number | null; today: string; listEpoch?: number } | null) {
   const { prefix, blocked } = useCommon();
   return useInfiniteQuery({
     queryKey: [...prefix, 'links', params],

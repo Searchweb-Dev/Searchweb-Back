@@ -283,10 +283,13 @@ function MonthPicker({ range, current, title, onChoose, narrow, wide }: {
 
   const moveTo = (idx: number) => { if (valid(idx)) { moveFocus.current = true; setFocusIdx(idx); } };
   const onGridKey = (e: React.KeyboardEvent) => {
-    const col = (focusIdx % 12) % cols;
-    const rowStart = focusIdx - col;
+    // R1-02: 키 이벤트를 실제로 받은 달 칸 기준(클릭 등으로 로빙 위치와 다른 칸에 초점이 있을 수 있음)
+    const fromCell = (e.target as HTMLElement).closest<HTMLElement>('[data-month-idx]')?.dataset.monthIdx;
+    const at = fromCell !== undefined ? Number(fromCell) : focusIdx;
+    const col = (at % 12) % cols;
+    const rowStart = at - col;
     const step: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols, PageUp: -12, PageDown: 12 };
-    if (e.key in step) { e.preventDefault(); moveTo(focusIdx + step[e.key]); return; }
+    if (e.key in step) { e.preventDefault(); moveTo(at + step[e.key]); return; }
     if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
       const row = Array.from({ length: cols }, (_, i) => rowStart + i).filter((i) => Math.floor(i / 12) === year && valid(i));
@@ -296,7 +299,7 @@ function MonthPicker({ range, current, title, onChoose, narrow, wide }: {
     }
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      if (valid(focusIdx)) { onChoose(keyOf(focusIdx)); close(true); }
+      if (valid(at)) { onChoose(keyOf(at)); close(true); }
     }
   };
   // 바텀시트: Tab / Shift+Tab 은 시트 안에서만 순환 (AC-15c, 인계서 §6.2).
@@ -503,7 +506,8 @@ function CalendarScreen({ range }: { range: CalendarRange }) {
   const q = state.appliedQuery.trim();
   const summaryQuery = useCalendarSummary(win ? { from: win.from, to: win.to, q, today: range.today } : null);
   const foldersQuery = useCalendarFolders({ date: state.selectedDate, q, today: range.today });
-  const linksQuery = useCalendarLinks({ date: state.selectedDate, q, folderId: state.folderId, today: range.today });
+  // R1-06: listEpoch(같은 날짜 재선택·오늘·폴더 칩 등 목록 초기화 신호)를 링크 쿼리 식별자에 포함 → 항상 첫 100건부터
+  const linksQuery = useCalendarLinks({ date: state.selectedDate, q, folderId: state.folderId, today: range.today, listEpoch: state.listEpoch });
   useUnauthorizedGuard([summaryQuery.error, foldersQuery.error, linksQuery.error]);
 
   const summaryStatus: SummaryStatus = areaStatus(summaryQuery);
@@ -517,7 +521,9 @@ function CalendarScreen({ range }: { range: CalendarRange }) {
     ? computeWeekSummary(state.period.start, summaryStatus === 'ok' ? summaryQuery.data?.days : null, range)
     : null;
 
-  const firstPageError = linksQuery.isError && !linksQuery.data;
+  // R1-04: 캐시가 있어도 재조회(포커스·무효화) 실패는 목록 오류로 표시(다음 페이지 실패만 기존 항목 유지 + 추가 조회 재시도).
+  // 요약·칩의 areaStatus 와 같은 규칙: 실패를 정상 결과처럼 보이지 않게 한다(AC-10b·AC-13b).
+  const firstPageError = linksQuery.isError && !linksQuery.isFetchNextPageError;
   const linksStatus: AreaStatus = linksQuery.isError && isStatus(linksQuery.error, 403)
     ? 'forbidden'
     : firstPageError ? 'error' : linksQuery.isPending ? 'loading' : 'ok';
@@ -659,7 +665,8 @@ function CalendarScreen({ range }: { range: CalendarRange }) {
             query={q}
             folderName={selectedFolderName}
             hasMore={linksQuery.hasNextPage}
-            fetchingMore={linksQuery.isFetchingNextPage}
+            // R1-05: 목록 재조회 중에도 추가 조회를 막는다(fetchNextPage 기본 cancelRefetch 가 갱신을 취소해 이전 페이지가 남는 것 방지)
+            fetchingMore={linksQuery.isFetching}
             moreError={moreError}
             onMore={() => void linksQuery.fetchNextPage()}
             onRetry={() => void linksQuery.refetch()}
