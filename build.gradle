@@ -73,7 +73,21 @@ tasks.named('compileJava') { dependsOn 'verifyWeburlJar' }
 tasks.named('bootJar') { dependsOn 'verifyWeburlJar' }
 
 tasks.named('test') {
-	useJUnitPlatform()
+	useJUnitPlatform {
+		// 격리 PostgreSQL 이 필요한 통합 시험은 기본 test 에서 제외한다.
+		excludeTags 'pg-it'
+	}
+}
+
+// 실제 HTTP + 격리 PostgreSQL 통합 시험 (기술 설계 7.2절). 테스트 전용 DB 접속값은 환경변수 PG_IT_URL/PG_IT_USER/PG_IT_PASSWORD 로만 받는다.
+tasks.register('pgIntegrationTest', Test) {
+	description = 'Dashboard calendar HTTP + isolated PostgreSQL integration tests (@Tag pg-it).'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform { includeTags 'pg-it' }
+	outputs.upToDateWhen { false }
+	systemProperty 'user.timezone', (findProperty('pgItJvmTimezone') ?: 'UTC')
 }
 
 jar {
