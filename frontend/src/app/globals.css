@@ -249,6 +249,22 @@
     font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
 }
 
+/* 대시보드 달력·목록 카드 스크롤바 (link-calendar 인계서 §5). 제품 전역 스크롤바는 그대로. */
+.dash-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, .28) transparent;
+}
+.dash-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.dash-scroll::-webkit-scrollbar-track { background: transparent; }
+.dash-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, .28); border-radius: 9999px; }
+.dash-scroll::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, .5); }
+.dark .dash-scroll {
+    color-scheme: dark;
+    scrollbar-color: rgba(148, 163, 184, .24) transparent;
+}
+.dark .dash-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, .24); }
+.dark .dash-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, .48); }
+
 /* --- Login Page 3D Animations --- */
 @keyframes orbit {
   from { transform: rotate(0deg) translateX(var(--orbit-radius)) rotate(0deg); }

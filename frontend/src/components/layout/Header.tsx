@@ -8,9 +8,11 @@ import { cn } from '@/lib/utils';
 
 interface HeaderProps {
   title?: string;
+  /** 'dashboard' 이면 My Links 패널 상태와 무관하게 어두운 헤더·분할 없음 (기본값은 기존 동작 그대로). */
+  appearance?: 'default' | 'dashboard';
 }
 
-export function Header({ title = 'My Links' }: HeaderProps) {
+export function Header({ title = 'My Links', appearance = 'default' }: HeaderProps) {
   const rightPanelOpen = useUIStore((s) => s.rightPanelOpen);
   const persistedPanelMode = useStore(useUIStore, (s) => s.panelMode);
   const panelMode = persistedPanelMode ?? 'drawer';
@@ -18,9 +20,10 @@ export function Header({ title = 'My Links' }: HeaderProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
-  const isPopupMode = panelMode === 'drawer';
+  const isDashboard = appearance === 'dashboard';
+  const isPopupMode = isDashboard || panelMode === 'drawer';
   // '고정 모드(fixed)'이면서 '우측 패널이 열려 있을 때'만 헤더 우측 분할 배경/경계선 스타일 적용
-  const isFixedModePanelOpen = rightPanelOpen && panelMode === 'fixed';
+  const isFixedModePanelOpen = !isDashboard && rightPanelOpen && panelMode === 'fixed';
 
   useEffect(() => {
     setMounted(true);
