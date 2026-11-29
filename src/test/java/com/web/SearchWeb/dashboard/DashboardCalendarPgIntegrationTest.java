@@ -61,7 +61,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.ai.google.genai.api-key=pg-it-dummy",
         "NAVER_CLIENT_ID=x", "NAVER_CLIENT_SECRET=x", "GOOGLE_CLIENT_ID=x", "GOOGLE_CLIENT_SECRET=x",
         "KAKAO_CLIENT_ID=x", "KAKAO_CLIENT_SECRET=x",
-        // 작업 49 후속: 프로필 pgit 에는 local/dev/prod 의 OAuth redirect-uri 가 없어 ClientRegistration 생성 실패
+        // 프로필 pgit 에는 local/dev/prod 의 OAuth redirect-uri 가 없어 ClientRegistration 생성 실패
         // (redirectUri cannot be empty). 합성 루프백 값만 명시한다. 외부 OAuth 호출은 시험에서 일어나지 않는다.
         "spring.security.oauth2.client.registration.naver.redirect-uri=http://localhost/pg-it/oauth2/code/naver",
         "spring.security.oauth2.client.registration.google.redirect-uri=http://localhost/pg-it/oauth2/code/google",
@@ -85,7 +85,7 @@ class DashboardCalendarPgIntegrationTest {
     /** R1-07: 같은 pgIntegrationTest 실행(같은 PG_IT_RUN_ID)의 다른 pg-it 클래스와 스키마를 나누는 고정 태그. */
     static final String PG_IT_CLASS_TAG = "cal";
 
-    /** 안전장치 검증·런 전용 스키마 생성이 끝나기 전에는 Spring 데이터소스 값을 등록하지 않는다(작업 49). */
+    /** 안전장치 검증·런 전용 스키마 생성이 끝나기 전에는 Spring 데이터소스 값을 등록하지 않는다. */
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry r) {
         target = PgItGuard.prepare(PgItGuard.validate(System::getenv, PG_IT_CLASS_TAG));
@@ -100,7 +100,7 @@ class DashboardCalendarPgIntegrationTest {
      */
     @org.springframework.boot.test.context.TestConfiguration
     static class SyntheticHostParserConfig {
-        // 작업 55: 제품 @Component WebUrlCalendarHostParser 가 생겨 같은 타입 빈이 2개가 되므로, 이 기존 합성 시험이
+        // 제품 @Component WebUrlCalendarHostParser 가 생겨 같은 타입 빈이 2개가 되므로, 이 기존 합성 시험이
         // 원래대로 합성 파서를 쓰도록 @Primary 만 추가(대역 삭제·기대값 변경 없음). 제품 파서 경로는 ProductParser 시험이 담당.
         @org.springframework.context.annotation.Primary
         @org.springframework.context.annotation.Bean
@@ -157,7 +157,7 @@ class DashboardCalendarPgIntegrationTest {
         memberB = jdbc.queryForObject("INSERT INTO member(email, nick_name) VALUES ('b@pg-it.test','B') RETURNING member_id", Long.class);
         folderA1 = folder(memberA, "같은이름", "CUSTOM", false);
         // 실제 스키마 uq_member_folder_root_name_ci: 활성 루트 폴더 이름은 회원별 대소문자 무시 유일.
-        // 동명 폴더 ID 분리 의도는 유지하되, 두 번째는 다른 부모(folderA1 하위)의 동명 폴더로 둔다(작업 49 runner3).
+        // 동명 폴더 ID 분리 의도는 유지하되, 두 번째는 다른 부모(folderA1 하위)의 동명 폴더로 둔다.
         folderA2 = jdbc.queryForObject("INSERT INTO member_folder(owner_member_id, folder_name, folder_type, parent_folder_id) "
                 + "VALUES (?, '같은이름', 'CUSTOM', ?) RETURNING member_folder_id", Long.class, memberA, folderA1);
         unorganizedA = folder(memberA, "미분류", "UNORGANIZED", false);

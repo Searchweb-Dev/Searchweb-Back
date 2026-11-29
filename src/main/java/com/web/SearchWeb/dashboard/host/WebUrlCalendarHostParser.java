@@ -5,7 +5,7 @@ import org.glavo.url.WebURLParseException;
 import org.springframework.stereotype.Component;
 
 /**
- * 달력 대표 사이트용 제품 파서 (작업 55).
+ * 달력 대표 사이트용 제품 파서.
  *
  * <p>승인된 WebURL 0.3.0 수정판 고정 JAR({@code libs/weburl/weburl-0.3.0-searchweb.jar},
  * SHA-256 b8e434fe…fcd2, 빌드 시 verifyWeburlJar 로 검증)에 대한 유일한 제품 의존 경계다.
