@@ -15,6 +15,7 @@ public class CalendarProperties {
 
     private final YearMonth serviceStartMonth;
 
+    /** 설정값 검증: 비어 있거나 yyyy-MM 형식이 아니면 기동을 멈춘다. */
     public CalendarProperties(String serviceStartMonth) {
         if (serviceStartMonth == null || serviceStartMonth.isBlank()) {
             throw new IllegalStateException("app.dashboard.calendar.service-start-month 설정이 필요합니다.");

@@ -12,11 +12,13 @@ import java.util.List;
  */
 public interface CalendarDao {
 
+    // 기간 요약 집계 후보 조회 (매칭 행 전체, 최신 저장순)
     List<CalendarRows.SummaryRow> selectSummaryCandidates(@Param("memberId") Long memberId,
                                                          @Param("fromTs") OffsetDateTime fromTs,
                                                          @Param("toTs") OffsetDateTime toTs,
                                                          @Param("query") String query);
 
+    // 날짜 목록 한 페이지 조회 (커서 이후 행, 최신 저장순, limit 건)
     List<CalendarRows.DayLinkRow> selectDayLinks(@Param("memberId") Long memberId,
                                                 @Param("fromTs") OffsetDateTime fromTs,
                                                 @Param("toTs") OffsetDateTime toTs,
@@ -26,15 +28,18 @@ public interface CalendarDao {
                                                 @Param("cursorId") Long cursorId,
                                                 @Param("limit") int limit);
 
+    // 날짜 목록 전체 건수 조회 (커서와 무관)
     long countDayLinks(@Param("memberId") Long memberId,
                        @Param("fromTs") OffsetDateTime fromTs,
                        @Param("toTs") OffsetDateTime toTs,
                        @Param("query") String query,
                        @Param("folderId") Long folderId);
 
+    // 페이지에 포함된 저장 건들의 태그 일괄 조회
     List<CalendarRows.TagRow> selectTagsForBookmarks(@Param("memberId") Long memberId,
                                                      @Param("bookmarkIds") List<Long> bookmarkIds);
 
+    // 날짜의 폴더별 저장 수 조회 (그 날짜 최근 저장 폴더순)
     List<CalendarRows.FolderCountRow> selectDayFolderCounts(@Param("memberId") Long memberId,
                                                             @Param("fromTs") OffsetDateTime fromTs,
                                                             @Param("toTs") OffsetDateTime toTs,

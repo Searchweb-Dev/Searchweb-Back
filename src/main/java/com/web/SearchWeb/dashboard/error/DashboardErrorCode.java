@@ -5,6 +5,10 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 
+/**
+ * DashboardErrorCode
+ * - 대시보드 달력 API 오류 코드 (D001 조회 범위, D002 목록 커서, D003 요청 형식)
+ */
 @Getter
 @RequiredArgsConstructor
 public enum DashboardErrorCode implements ErrorCode {

@@ -32,6 +32,10 @@ public final class KstCalendar {
         this.today = today;
     }
 
+    /**
+     * 현재 시각과 서비스 시작 월로 달력 범위 생성
+     * - Clock 의 시간대와 무관하게 오늘은 항상 KST 날짜로 계산한다.
+     */
     public static KstCalendar of(Clock clock, YearMonth serviceStartMonth) {
         LocalDate today = LocalDate.now(clock.withZone(ZONE));
         LocalDate max = YearMonth.from(today).atEndOfMonth();
@@ -73,6 +77,7 @@ public final class KstCalendar {
         return new Period(from, to);
     }
 
+    /** yyyy-MM-dd(10자) 형식만 허용, 그 외는 D001. */
     private static LocalDate parse(String raw) {
         if (raw == null || raw.length() != 10) {
             throw DashboardException.of(DashboardErrorCode.INVALID_CALENDAR_RANGE);
@@ -84,11 +89,14 @@ public final class KstCalendar {
         }
     }
 
+    /** 해당 날짜의 KST 00:00 시각. */
     public static OffsetDateTime startOf(LocalDate date) {
         return date.atStartOfDay(ZONE).toOffsetDateTime();
     }
 
+    /** KST 날짜 기간(양끝 포함). DB 조건에는 [fromTs, toTs) 로 바꿔 쓴다. */
     public record Period(LocalDate from, LocalDate to) {
+        /** 포함 하한: from 날짜 KST 00:00. */
         public OffsetDateTime fromTs() {
             return startOf(from);
         }

@@ -7,6 +7,10 @@ import org.springframework.stereotype.Repository;
 import java.time.OffsetDateTime;
 import java.util.List;
 
+/**
+ * MybatisCalendarDao
+ * - CalendarDao 의 MyBatis 구현 (mapper/dashboard-calendar-mapper.xml 위임)
+ */
 @Repository
 public class MybatisCalendarDao implements CalendarDao {
 
@@ -37,6 +41,7 @@ public class MybatisCalendarDao implements CalendarDao {
 
     @Override
     public List<CalendarRows.TagRow> selectTagsForBookmarks(Long memberId, List<Long> bookmarkIds) {
+        // 빈 목록은 IN () 쿼리를 만들지 않고 바로 빈 결과
         if (bookmarkIds == null || bookmarkIds.isEmpty()) {
             return List.of();
         }

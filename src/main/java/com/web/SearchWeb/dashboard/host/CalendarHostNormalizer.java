@@ -25,6 +25,7 @@ public class CalendarHostNormalizer {
 
     private final CalendarHostParser parser;
 
+    /** 파서 빈이 없으면 null 로 두고, 대표 사이트는 미확인으로 응답한다. */
     @Autowired
     public CalendarHostNormalizer(ObjectProvider<CalendarHostParser> parser) {
         this.parser = parser.getIfAvailable();
@@ -39,15 +40,18 @@ public class CalendarHostNormalizer {
         this.parser = parser;
     }
 
+    /** 대표 사이트 계산 가능 여부(파서 설정 여부). */
     public boolean isAvailable() {
         return parser != null;
     }
 
+    /** 보고용 파서 식별자, 파서가 없으면 null. */
     public String parserId() {
         return parser == null ? null : parser.id();
     }
 
     /**
+     * 저장 건 URL 을 집계·목록 공용 호스트 키로 정규화
      * @throws IllegalStateException 파서가 없는데 호출한 경우(호출 측 버그)
      */
     public HostKey normalize(long bookmarkId, String originalUrl) {
@@ -58,6 +62,7 @@ public class CalendarHostNormalizer {
         return host == null ? HostKey.invalid(bookmarkId) : HostKey.host(host);
     }
 
+    /** 위 1~3단계 적용. http/https 호스트가 아니거나 파싱 불가면 null. */
     private String hostOf(String input) {
         if (input == null) {
             return null;
@@ -87,6 +92,10 @@ public class CalendarHostNormalizer {
         return h.isEmpty() ? null : h;
     }
 
+    /**
+     * @param key 같은 사이트 판정용 키(host:… 또는 invalid:…)
+     * @param host 응답용 호스트, 실제 파싱 불가면 null
+     */
     public record HostKey(String key, String host) {
         static HostKey host(String host) {
             return new HostKey("host:" + host, host);

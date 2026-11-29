@@ -26,6 +26,10 @@ public final class CalendarSummaryAssembler {
     private CalendarSummaryAssembler() {
     }
 
+    /**
+     * 기간의 날짜별 요약(Day) 목록 조립
+     * - rowsNewestFirst 는 created_at DESC, id DESC 순이어야 대표 사이트가 최신 저장 순서가 된다.
+     */
     public static List<CalendarResponses.Day> assemble(LocalDate from, LocalDate to, LocalDate today,
                                                        List<CalendarRows.SummaryRow> rowsNewestFirst,
                                                        CalendarHostNormalizer normalizer) {
@@ -38,6 +42,7 @@ public final class CalendarSummaryAssembler {
             }
             Acc acc = byDate.computeIfAbsent(date, d -> new Acc());
             acc.count++;
+            // [핵심] 고유 그룹이 5개(대표 4개 + 더 있음 판정용 1개) 모인 날짜는 호스트 분석을 생략
             if (hosts && acc.keys.size() <= MAX_SITES) {
                 CalendarHostNormalizer.HostKey key = normalizer.normalize(row.getBookmarkId(), row.getOriginalUrl());
                 if (acc.keys.add(key.key()) && acc.sites.size() < MAX_SITES) {
@@ -61,6 +66,7 @@ public final class CalendarSummaryAssembler {
         return days;
     }
 
+    /** 날짜별 누적값: 저장 수, 고유 호스트 키(최대 5개), 대표 사이트(최대 4개) */
     private static final class Acc {
         long count;
         final Set<String> keys = new LinkedHashSet<>();

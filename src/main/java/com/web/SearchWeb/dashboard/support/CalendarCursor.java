@@ -20,10 +20,12 @@ public record CalendarCursor(OffsetDateTime createdAt, long id) {
     private static final Pattern RAW = Pattern.compile("^-?\\d{1,19}:\\d{1,19}$");
     private static final int MAX_ENCODED_LENGTH = 64;
 
+    /** 커서 생성. DB 정밀도(마이크로초)로 잘라 다음 페이지 비교 기준이 저장값과 같도록 한다. */
     public static CalendarCursor of(OffsetDateTime createdAt, long id) {
         return new CalendarCursor(createdAt.truncatedTo(ChronoUnit.MICROS), id);
     }
 
+    /** "micros:id" 를 base64url(패딩 없음)로 인코딩. */
     public String encode() {
         Instant instant = createdAt.toInstant();
         long micros = Math.addExact(Math.multiplyExact(instant.getEpochSecond(), 1_000_000L), instant.getNano() / 1_000L);
@@ -46,6 +48,7 @@ public record CalendarCursor(OffsetDateTime createdAt, long id) {
             throw invalid();
         }
         int sep = raw.indexOf(':');
+        // [핵심] 음수·0 ID, 표현 범위를 넘는 시각은 숫자 형식이 맞아도 D002 로 거부
         try {
             long micros = Long.parseLong(raw.substring(0, sep));
             long id = Long.parseLong(raw.substring(sep + 1));

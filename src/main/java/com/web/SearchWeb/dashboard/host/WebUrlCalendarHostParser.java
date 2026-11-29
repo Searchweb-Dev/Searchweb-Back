@@ -19,6 +19,7 @@ public class WebUrlCalendarHostParser implements CalendarHostParser {
 
     public static final String ID = "weburl-0.3.0-searchweb (b8e434fe)";
 
+    /** WebURL 로 파싱. 문법 실패만 null, 그 밖의 예외는 그대로 전파한다. */
     @Override
     public ParsedUrl parse(String url) {
         try {

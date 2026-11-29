@@ -18,13 +18,14 @@ public final class CalendarRows {
     @Setter
     @NoArgsConstructor
     public static class SummaryRow {
-        private LocalDate kstDate;
+        private LocalDate kstDate; // created_at 의 KST 날짜(날짜별 묶음 기준)
         private Long bookmarkId;
         private OffsetDateTime createdAt;
         private String originalUrl;
         private String faviconUrl;
     }
 
+    /** 날짜 목록 한 행: 저장 건 + 소속 폴더. */
     @Getter
     @Setter
     @NoArgsConstructor
@@ -39,6 +40,7 @@ public final class CalendarRows {
         private String folderType;
     }
 
+    /** 저장 건별 태그 이름(한 저장 건에 여러 행). */
     @Getter
     @Setter
     @NoArgsConstructor
@@ -47,6 +49,7 @@ public final class CalendarRows {
         private String tagName;
     }
 
+    /** 날짜의 폴더별 저장 수. */
     @Getter
     @Setter
     @NoArgsConstructor

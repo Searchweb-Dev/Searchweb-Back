@@ -21,6 +21,7 @@ public interface CalendarHostParser {
     /** 보고용 식별자(예: "weburl-0.3.0-candidate"). */
     String id();
 
+    /** protocol 은 WHATWG 형식("https:" 처럼 콜론 포함), hostname 은 WHATWG 파서가 정규화한 호스트. */
     record ParsedUrl(String protocol, String hostname) {
     }
 }
