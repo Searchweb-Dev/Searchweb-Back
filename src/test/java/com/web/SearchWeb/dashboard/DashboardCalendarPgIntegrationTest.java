@@ -82,10 +82,13 @@ class DashboardCalendarPgIntegrationTest {
 
     static PgItGuard.Target target;
 
+    /** R1-07: 같은 pgIntegrationTest 실행(같은 PG_IT_RUN_ID)의 다른 pg-it 클래스와 스키마를 나누는 고정 태그. */
+    static final String PG_IT_CLASS_TAG = "cal";
+
     /** 안전장치 검증·런 전용 스키마 생성이 끝나기 전에는 Spring 데이터소스 값을 등록하지 않는다(작업 49). */
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry r) {
-        target = PgItGuard.prepare(PgItGuard.validate(System::getenv));
+        target = PgItGuard.prepare(PgItGuard.validate(System::getenv, PG_IT_CLASS_TAG));
         r.add("spring.datasource.url", target::schemaUrl);
         r.add("spring.datasource.username", target::user);
         r.add("spring.datasource.password", target::password);

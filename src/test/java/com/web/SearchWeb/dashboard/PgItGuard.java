@@ -17,14 +17,18 @@ import java.util.regex.Pattern;
  *   <li>PG_IT_DISPOSABLE=hermes-test</li>
  *   <li>PG_IT_URL 은 jdbc:postgresql://(127.0.0.1|localhost|[::1]):port/db, 추가 파라미터 없음</li>
  *   <li>DB 이름은 calendar_pgit 로 시작, 서버의 current_database() 도 같은 이름</li>
- *   <li>PG_IT_RUN_ID 는 [a-z0-9]{8,32}; 스키마 pgit_&lt;RUN_ID&gt; 가 이미 있으면 거부(기존 데이터 재사용·삭제 없음)</li>
+ *   <li>PG_IT_RUN_ID 는 [a-z0-9]{8,32}; 스키마 pgit_&lt;RUN_ID&gt;[_&lt;클래스 태그&gt;] 가 이미 있으면 거부(기존 데이터 재사용·삭제 없음)</li>
  * </ul>
  * 이후 모든 DDL·시드·TRUNCATE 는 그 새 스키마(currentSchema) 안에서만 일어난다. public 등 다른 스키마는 건드리지 않는다.
+ *
+ * <p>한 {@code pgIntegrationTest} 실행(같은 JVM·같은 PG_IT_RUN_ID)에서 여러 시험 클래스가 각자 새 스키마를 쓰도록
+ * 클래스마다 고정 태그({@link #CLASS_TAG})를 붙인다. 기존 스키마 거부 조건은 그대로다.</p>
  */
 final class PgItGuard {
 
     static final Set<String> LOOPBACK = Set.of("127.0.0.1", "localhost", "[::1]");
     static final Pattern RUN_ID = Pattern.compile("[a-z0-9]{8,32}");
+    static final Pattern CLASS_TAG = Pattern.compile("[a-z0-9]{1,8}");
     static final Pattern DB_NAME = Pattern.compile("calendar_pgit[a-z0-9_]{0,40}");
 
     record Target(String url, String user, String password, String dbName, String schema) {
@@ -36,8 +40,19 @@ final class PgItGuard {
     private PgItGuard() {
     }
 
-    /** 환경변수만 검사(네트워크 접속 없음). */
+    /** 환경변수만 검사(네트워크 접속 없음). 스키마 pgit_&lt;RUN_ID&gt;. */
     static Target validate(java.util.function.Function<String, String> env) {
+        return validate(env, null);
+    }
+
+    /**
+     * 환경변수만 검사(네트워크 접속 없음). classTag 가 있으면 스키마 pgit_&lt;RUN_ID&gt;_&lt;classTag&gt;
+     * (같은 실행의 다른 시험 클래스와 스키마가 겹치지 않게 한다).
+     */
+    static Target validate(java.util.function.Function<String, String> env, String classTag) {
+        if (classTag != null && !CLASS_TAG.matcher(classTag).matches()) {
+            throw refuse("class tag must match [a-z0-9]{1,8}");
+        }
         if (!"hermes-test".equals(env.apply("PG_IT_DISPOSABLE"))) {
             throw refuse("PG_IT_DISPOSABLE must be hermes-test");
         }
@@ -72,7 +87,7 @@ final class PgItGuard {
         if (!DB_NAME.matcher(db).matches()) {
             throw refuse("database name must start with calendar_pgit");
         }
-        return new Target(url, user, password, db, "pgit_" + runId);
+        return new Target(url, user, password, db, "pgit_" + runId + (classTag == null ? "" : "_" + classTag));
     }
 
     /** 서버 측 확인 후 새 스키마 생성. 여기까지 통과해야 Spring 컨텍스트가 DB 를 쓴다. */
@@ -93,7 +108,7 @@ final class PgItGuard {
                 }
             }
             try (Statement s = c.createStatement()) {
-                // schema 이름은 RUN_ID 정규식으로 [a-z0-9] 만 허용되어 따옴표 식별자 안전
+                // schema 이름은 RUN_ID·CLASS_TAG 정규식으로 [a-z0-9_] 만 허용되어 따옴표 식별자 안전
                 s.execute("CREATE SCHEMA \"" + t.schema() + "\"");
             }
         } catch (java.sql.SQLException e) {
