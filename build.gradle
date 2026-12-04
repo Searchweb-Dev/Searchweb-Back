@@ -24,6 +24,9 @@ repositories {
 	maven { url 'https://repo.spring.io/milestone' }
 }
 
+def weburlJar = file('libs/weburl/weburl-0.3.0-searchweb.jar')
+def weburlJarSha256 = 'b8e434fe0524fc79cbc73f0a1b27bbeda16d970d6544a1102cedca5ee418fcd2'
+
 dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-web'
@@ -50,10 +53,41 @@ dependencies {
 	testImplementation 'org.mybatis.spring.boot:mybatis-spring-boot-starter-test:3.0.3'
 	testImplementation 'org.springframework.security:spring-security-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+	// 달력 대표 사이트 파서: 승인된 WebURL 0.3.0 수정판 고정 JAR. 저장소 상대 경로, 빌드 시 SHA-256 검증(verifyWeburlJar).
+	implementation files(weburlJar)
 }
 
+// 승인 예외 조건: 해시가 다르면 빌드 중단(재패키징·다른 바이너리 금지). 변경 시 승인 재검토 필요.
+tasks.register('verifyWeburlJar') {
+	description = 'Fails the build unless libs/weburl JAR matches the approved SHA-256.'
+	inputs.file(weburlJar)
+	doLast {
+		def actual = java.security.MessageDigest.getInstance('SHA-256').digest(weburlJar.bytes).encodeHex().toString()
+		if (actual != weburlJarSha256) {
+			throw new GradleException("WebURL JAR SHA-256 mismatch: expected ${weburlJarSha256}, actual ${actual}")
+		}
+	}
+}
+tasks.named('compileJava') { dependsOn 'verifyWeburlJar' }
+tasks.named('bootJar') { dependsOn 'verifyWeburlJar' }
+
 tasks.named('test') {
-	useJUnitPlatform()
+	useJUnitPlatform {
+		// 격리 PostgreSQL 이 필요한 통합 시험은 기본 test 에서 제외한다.
+		excludeTags 'pg-it'
+	}
+}
+
+// 실제 HTTP + 격리 PostgreSQL 통합 시험 (기술 설계 7.2절). 테스트 전용 DB 접속값은 환경변수 PG_IT_URL/PG_IT_USER/PG_IT_PASSWORD 로만 받는다.
+tasks.register('pgIntegrationTest', Test) {
+	description = 'Dashboard calendar HTTP + isolated PostgreSQL integration tests (@Tag pg-it).'
+	group = 'verification'
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	useJUnitPlatform { includeTags 'pg-it' }
+	outputs.upToDateWhen { false }
+	systemProperty 'user.timezone', (findProperty('pgItJvmTimezone') ?: 'UTC')
 }
 
 jar {

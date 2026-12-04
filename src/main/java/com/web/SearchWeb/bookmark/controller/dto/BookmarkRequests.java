@@ -2,6 +2,7 @@ package com.web.SearchWeb.bookmark.controller.dto;
 
 import com.web.SearchWeb.bookmark.service.command.BookmarkFolderTarget;
 import com.web.SearchWeb.bookmark.service.command.BookmarkSearchCommand;
+import com.web.SearchWeb.bookmark.support.TitleQueryNormalizer;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -95,17 +96,7 @@ public class BookmarkRequests {
         }
 
         private static String normalizeQuery(String query) {
-            if (query == null) {
-                return null;
-            }
-            String trimmed = query.trim();
-            if (trimmed.isEmpty()) {
-                return null;
-            }
-            return trimmed
-                    .replace("\\", "\\\\")
-                    .replace("%", "\\%")
-                    .replace("_", "\\_");
+            return TitleQueryNormalizer.normalize(query);
         }
     }
 

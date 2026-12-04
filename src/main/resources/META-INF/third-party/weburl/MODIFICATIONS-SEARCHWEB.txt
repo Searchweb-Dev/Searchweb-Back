@@ -1,0 +1,31 @@
+Third-party notice: WebURL (modified by SearchWeb)
+
+Scope: this notice accompanies the SearchWeb application build that bundles
+BOOT-INF/lib/weburl-0.3.0-searchweb.jar (SHA-256 b8e434fe0524fc79cbc73f0a1b27bbeda16d970d6544a1102cedca5ee418fcd2).
+The bundled JAR is a SearchWeb-modified build of WebURL 0.3.0, used only by the link-calendar
+representative-site parser (com.web.SearchWeb.dashboard.host.WebUrlCalendarHostParser).
+The file name marks it as a SearchWeb build; it is not an upstream release.
+
+Original: WebURL (org.glavo:weburl) 0.3.0 — https://github.com/Glavo/weburl-java
+  Maven Central JAR SHA-256 9b4af71a1374bd364f7eb882a9111faff41f4ed1926b212d47e7190d01ae5177
+  Licensed under the Apache License, Version 2.0 — full text: LICENSE-APACHE-2.0-weburl-0.3.0.txt
+  (copy of the upstream LICENSE file at tag 0.3.0).
+  Upstream NOTICE: no NOTICE file at the repository root of tag 0.3.0 (raw URL returned 404 on 2026-11-26);
+  the 0.3.0 JAR contains no LICENSE/NOTICE entries. Other locations in the source tree were not audited.
+
+Modified by SearchWeb (2026-11) — Apache-2.0 section 4(b) change notice:
+  File: org/glavo/url/internal/UrlParser.java (method domainToAscii)
+  Change: ASCII domains containing "xn--" labels are ASCII-lowercased per the WHATWG URL Standard
+  (domain to ASCII, beStrict=false, revision a8d5ca3716c31145d103d83d1cae65a881dd4d7a, 2026-06-25).
+  Modified source SHA-256 b8baaded118bf09fcf830308f674cafc722e8b6a4e1a30536508a24bc039005a
+  (original source SHA-256 84a067b67b560520f1447ca2f1712ef713398a0e081d146ed0e3782b589cd684). No other source changes.
+  Only org/glavo/url/internal/UrlParser*.class entries are replaced (plus synthetic UrlParser$1.class);
+  all other JAR entries are byte-identical to the original.
+
+Unicode data: WebURL embeds IDNA mapping data derived from Unicode 17.0.0 data files
+  (IdnaMappingTable.txt, DerivedBidiClass.txt, DerivedCombiningClass.txt, DerivedGeneralCategory.txt,
+  DerivedJoiningType.txt per the upstream build definition).
+  License: LICENSE-UNICODE-V3.txt (official text copy, "Copyright © 1991-2026 Unicode, Inc."), reproduced unmodified.
+  UCD 17.0.0 notice: UNICODE-UCD-17.0.0-ReadMe.txt (official https://www.unicode.org/Public/17.0.0/ucd/ReadMe.txt,
+  "© 2025 Unicode®, Inc."), reproduced unmodified and kept separate from the License V3 text.
+  Unicode terms of use: https://www.unicode.org/terms_of_use.html

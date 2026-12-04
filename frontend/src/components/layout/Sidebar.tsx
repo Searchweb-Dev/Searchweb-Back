@@ -28,6 +28,7 @@ export function Sidebar({ onClose, className }: SidebarProps) {
   const navItems = [
     { name: 'Overview', href: '/', icon: 'visibility', activeClass: 'bg-primary/20 text-violet-300' },
     { name: 'My Links', href: '/my-links', icon: 'bookmark_border', activeClass: 'bg-primary/20 text-violet-300', iconClass: 'text-[18px]!', activeIconClass: 'icon-outlined' },
+    { name: 'Dashboard', href: '/dashboard', icon: 'space_dashboard', activeClass: 'bg-primary/20 text-violet-300' },
     { name: 'Feedback', href: 'https://relink.featurebase.app/en', icon: 'edit_document', isExternal: true },
     // { name: 'History', href: '/history', icon: 'history' },
     // { name: 'Tags', href: '/tags', icon: 'tag' },

@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
 import { fetchClient } from './fetchClient';
+import { invalidateOwnCalendar } from './calendarApi';
 import type {
   BookmarkResponse,
   BookmarkSearchResponse,
@@ -183,6 +184,7 @@ export function useCreateBookmark() {
       queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
       queryClient.invalidateQueries({ queryKey: ['folders'] });
       queryClient.invalidateQueries({ queryKey: ['tags'] });
+      invalidateOwnCalendar(queryClient);
     },
   });
 }
@@ -197,6 +199,7 @@ export function useUpdateBookmark() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
       queryClient.invalidateQueries({ queryKey: ['tags'] });
+      invalidateOwnCalendar(queryClient);
     },
   });
 }
@@ -211,6 +214,7 @@ export function useDeleteBookmark() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
       queryClient.invalidateQueries({ queryKey: ['tags'] });
+      invalidateOwnCalendar(queryClient);
     },
   });
 }

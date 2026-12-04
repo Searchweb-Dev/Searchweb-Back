@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  대시보드 저장 링크 달력 (기술 설계 2부 3.1·3.2절).
+  - 본인 활성 폴더 + 본인 활성 저장 건만, 삭제 폴더에 남은 활성 저장 건 제외(AC-05d)
+  - created_at 필터는 KST 경계를 OffsetDateTime 으로 바인딩한 반열린 구간, 컬럼에 date 변환 없음
+  - 날짜 묶기는 (created_at AT TIME ZONE 'Asia/Seoul')::date
+  - query 는 TitleQueryNormalizer 로 이스케이프된 값(ESCAPE '\')
+-->
+<mapper namespace="com.web.SearchWeb.dashboard.dao.CalendarDao">
+
+    <sql id="calendarBase">
+          FROM member_saved_link msl
+          JOIN member_folder mf
+            ON mf.member_folder_id = msl.member_folder_id
+           AND mf.owner_member_id = #{memberId}
+           AND mf.deleted_at IS NULL
+          JOIN link l
+            ON l.link_id = msl.link_id
+         WHERE msl.created_by_member_id = #{memberId}
+           AND msl.deleted_at IS NULL
+           AND msl.created_at &gt;= #{fromTs}
+           AND msl.created_at &lt; #{toTs}
+        <if test="query != null and query != ''">
+           AND LOWER(msl.display_title) LIKE '%' || LOWER(#{query}) || '%' ESCAPE '\'
+        </if>
+    </sql>
+
+    <resultMap id="SummaryRowMap" type="com.web.SearchWeb.dashboard.dao.CalendarRows$SummaryRow">
+        <result property="kstDate" column="kst_date" javaType="java.time.LocalDate"/>
+        <result property="bookmarkId" column="bookmark_id"/>
+        <result property="createdAt" column="created_at" javaType="java.time.OffsetDateTime"/>
+        <result property="originalUrl" column="original_url"/>
+        <result property="faviconUrl" column="favicon_url"/>
+    </resultMap>
+
+    <select id="selectSummaryCandidates" resultMap="SummaryRowMap">
+        SELECT (msl.created_at AT TIME ZONE 'Asia/Seoul')::date AS kst_date,
+               msl.member_saved_link_id AS bookmark_id,
+               msl.created_at AS created_at,
+               l.original_url AS original_url,
+               l.favicon_url AS favicon_url
+        <include refid="calendarBase"/>
+         ORDER BY msl.created_at DESC, msl.member_saved_link_id DESC
+    </select>
+
+    <resultMap id="DayLinkRowMap" type="com.web.SearchWeb.dashboard.dao.CalendarRows$DayLinkRow">
+        <id property="bookmarkId" column="bookmark_id"/>
+        <result property="title" column="title"/>
+        <result property="originalUrl" column="original_url"/>
+        <result property="faviconUrl" column="favicon_url"/>
+        <result property="createdAt" column="created_at" javaType="java.time.OffsetDateTime"/>
+        <result property="folderId" column="folder_id"/>
+        <result property="folderName" column="folder_name"/>
+        <result property="folderType" column="folder_type"/>
+    </resultMap>
+
+    <sql id="dayFolderFilter">
+        <if test="folderId != null">
+           AND msl.member_folder_id = #{folderId}
+        </if>
+    </sql>
+
+    <select id="selectDayLinks" resultMap="DayLinkRowMap">
+        SELECT msl.member_saved_link_id AS bookmark_id,
+               msl.display_title AS title,
+               l.original_url AS original_url,
+               l.favicon_url AS favicon_url,
+               msl.created_at AS created_at,
+               mf.member_folder_id AS folder_id,
+               mf.folder_name AS folder_name,
+               mf.folder_type AS folder_type
+        <include refid="calendarBase"/>
+        <include refid="dayFolderFilter"/>
+        <if test="cursorCreatedAt != null and cursorId != null">
+           AND (msl.created_at, msl.member_saved_link_id) &lt; (#{cursorCreatedAt}, #{cursorId})
+        </if>
+         ORDER BY msl.created_at DESC, msl.member_saved_link_id DESC
+         LIMIT #{limit}
+    </select>
+
+    <select id="countDayLinks" resultType="long">
+        SELECT COUNT(*)
+        <include refid="calendarBase"/>
+        <include refid="dayFolderFilter"/>
+    </select>
+
+    <select id="selectTagsForBookmarks" resultType="com.web.SearchWeb.dashboard.dao.CalendarRows$TagRow">
+        SELECT mslt.member_saved_link_id AS "bookmarkId",
+               mt.tag_name AS "tagName"
+          FROM member_saved_link_tag mslt
+          JOIN member_tag mt
+            ON mt.member_tag_id = mslt.member_tag_id
+           AND mt.owner_member_id = #{memberId}
+           AND mt.deleted_at IS NULL
+         WHERE mslt.deleted_at IS NULL
+           AND mslt.member_saved_link_id IN
+        <foreach collection="bookmarkIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+         ORDER BY mslt.member_saved_link_id, mt.tag_name, mt.member_tag_id
+    </select>
+
+    <select id="selectDayFolderCounts" resultType="com.web.SearchWeb.dashboard.dao.CalendarRows$FolderCountRow">
+        SELECT x.folder_id AS "folderId",
+               x.folder_name AS "folderName",
+               x.folder_type AS "folderType",
+               x.cnt AS "count"
+          FROM (
+            SELECT mf.member_folder_id AS folder_id,
+                   mf.folder_name AS folder_name,
+                   mf.folder_type AS folder_type,
+                   COUNT(*) OVER (PARTITION BY mf.member_folder_id) AS cnt,
+                   ROW_NUMBER() OVER (PARTITION BY mf.member_folder_id
+                                      ORDER BY msl.created_at DESC, msl.member_saved_link_id DESC) AS rn,
+                   msl.created_at AS latest_at,
+                   msl.member_saved_link_id AS latest_id
+            <include refid="calendarBase"/>
+          ) x
+         WHERE x.rn = 1
+         ORDER BY x.latest_at DESC, x.latest_id DESC
+    </select>
+
+    <select id="selectActiveFolderOwner" resultType="long">
+        SELECT owner_member_id
+          FROM member_folder
+         WHERE member_folder_id = #{folderId}
+           AND deleted_at IS NULL
+    </select>
+</mapper>

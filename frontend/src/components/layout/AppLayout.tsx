@@ -48,7 +48,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       )}
 
       <main className="flex-grow flex flex-col h-full overflow-hidden bg-background-light dark:bg-background-dark w-full min-w-0">
-        <Header />
+        {pathname.startsWith("/dashboard") ? <Header title="Dashboard" appearance="dashboard" /> : <Header />}
         <div className="flex-grow overflow-hidden">
           {children}
         </div>
