@@ -33,6 +33,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import javax.sql.DataSource;
 import java.net.URI;
@@ -142,6 +143,7 @@ class AdminPgIntegrationTest {
     @Autowired MutableClock clock;
     @Autowired AuthService authService;
     @Autowired AccessLogWriter accessLogWriter;
+    @Autowired AccessRecorder accessRecorder;
     final ObjectMapper om = new ObjectMapper();
 
     static boolean schemaLoaded;
@@ -329,7 +331,11 @@ class AdminPgIntegrationTest {
             assertThat(okRes.getHeaders().getCacheControl()).contains("no-store");
         }
         // URL 규칙이 막는다: ROLE_USER 의 403 요청은 컨트롤러·인터셉터에 도달하지 않아 접속 기록이 없다.
-        awaitAccessRows(adm, 1);
+        // 완료 기준: 권한 행렬이 끝난 뒤 새 회원의 정상 요청 기록이 보이면(작업 스레드 1개, FIFO) 앞서 제출된 작업도 모두 끝난 것이다.
+        long probe = user("probe@pg-it.test", "2026-12-01T00:00:00Z");
+        ok(HttpMethod.GET, "/api/auth/member", token(probe, "ROLE_USER"), null);
+        awaitAccessRows(probe, 1);
+        assertThat(accessRows(adm)).isEqualTo(1);
         assertThat(accessRows(usr)).isZero();
         // 잘못된 기간·본문은 400 (관리자)
         assertThat(errorCode(call(HttpMethod.GET, "/api/admin/period?days=14", admin(adm), null))).isEqualTo("ADM001");
@@ -915,29 +921,44 @@ class AdminPgIntegrationTest {
                 String expected = normalBodies.get(p).replace("\"today\":\"2027-01-08\"", "\"today\":\"2027-01-09\"");
                 assertThat(r.getBody()).as(p).isEqualTo(expected);
             }
-            long until = System.currentTimeMillis() + 10_000;
-            while (System.currentTimeMillis() < until && accessLogs.list.isEmpty()) {
-                Thread.sleep(50);
-            }
-            Thread.sleep(300);
+            // 마지막 요청이 제출한 기록 작업까지 끝난 뒤에 표를 복구한다(단일 작업 스레드에 완료 신호를 넣고 기다림)
+            drainAccessQueue();
         } finally {
             jdbc.execute("ALTER TABLE member_daily_access_off RENAME TO member_daily_access");
         }
         assertThat(accessLogs.list).isNotEmpty();
         for (ILoggingEvent e : accessLogs.list) {
+            // 허용된 메시지 틀과 인자(날짜·실패 종류·예외 클래스 이름)만 남는다 — 회원 ID 등 다른 값은 인자로도 없다
             String line = e.getFormattedMessage();
-            assertThat(line).contains("[AccessLog] record failed").contains("date=2027-01-09").contains("kind=WRITE_ERROR");
-            assertThat(line).doesNotContain(String.valueOf(u)).doesNotContain("victim").doesNotContain("피해자")
+            assertThat(line).matches("\\[AccessLog\\] record failed date=2027-01-09 kind=WRITE_ERROR exception=[\\w.$]+");
+            assertThat(e.getMessage()).isEqualTo("[AccessLog] record failed date={} kind={} exception={}");
+            Object[] args = e.getArgumentArray();
+            assertThat(args).hasSize(3);
+            assertThat(args[0]).isEqualTo(LocalDate.of(2027, 1, 9));
+            assertThat(args[1]).isEqualTo("WRITE_ERROR");
+            assertThat(args[2]).isInstanceOf(String.class);
+            assertThat((String) args[2]).matches("[\\w.$]+");
+            assertThat(line).doesNotContain("victim").doesNotContain("피해자")
                     .doesNotContain("member_daily_access").doesNotContain("SELECT").doesNotContain("INSERT");
             assertThat(e.getThrowableProxy()).isNull();
         }
-        // DB 에는 실패를 기록하지 않는다(그날 행 없음, 실패 기록용 표도 없음)
+        // DB 에는 실패를 기록하지 않는다(그날 행 없음, 실패 기록용 표도 없음) — 복구 전 제출된 작업은 모두 끝났다
         assertThat(jdbc.queryForObject("SELECT count(*) FROM member_daily_access WHERE access_date = '2027-01-09'", Long.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() "
                 + "AND table_name LIKE 'member_daily_access%'", Long.class)).isEqualTo(1);
-        // 복구 뒤 같은 날 다음 요청이 다시 기록한다
+        // 복구 뒤 같은 날 다음 요청이 다시 기록한다(이 요청이 만든 행)
         ok(HttpMethod.GET, "/api/auth/member", bearer, null);
-        awaitAccessRows(u, 2);
+        drainAccessQueue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM member_daily_access WHERE member_id = ? AND access_date = '2027-01-09'",
+                Long.class, u)).isEqualTo(1);
+        assertThat(accessRows(u)).isEqualTo(2);
+    }
+
+    /** 단일 기록 작업 스레드(FIFO)에 빈 작업을 넣고 끝날 때까지 기다린다 → 그 전에 제출된 기록 작업이 모두 끝났다. */
+    void drainAccessQueue() throws Exception {
+        ExecutorService executor = (ExecutorService) ReflectionTestUtils.getField(accessRecorder, "executor");
+        assertThat(executor).isNotNull();
+        executor.submit(() -> { }).get(10, TimeUnit.SECONDS);
     }
 
     /** 동시 요청 20개 → 같은 회원·날짜 1행 (메모리 확인 + ON CONFLICT DO NOTHING), 쓰기 직접 동시 호출도 1행·첫 시각 유지. */
