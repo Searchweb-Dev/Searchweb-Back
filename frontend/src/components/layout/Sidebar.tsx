@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 // import { useFolders } from '@/lib/api/folderApi';
 // import { useFolderStore } from '@/lib/store/folderStore';
 import { useAuthStore } from '@/lib/store/authStore';
+import { useIsAdmin } from '@/lib/auth/useIsAdmin';
 import { useRouter } from 'next/navigation';
 
 // const PINNED_DOT_COLORS = ['bg-blue-500', 'bg-purple-500', 'bg-teal-500', 'bg-amber-500', 'bg-emerald-500'];
@@ -21,6 +22,7 @@ export function Sidebar({ onClose, className }: SidebarProps) {
   const router = useRouter();
   const logout = useAuthStore((s) => s.logout);
   const member = useAuthStore((s) => s.member);
+  const isAdmin = useIsAdmin();
   // const { data: folders } = useFolders(member?.memberId);
   // const setSelectedFolderId = useFolderStore((s) => s.setSelectedFolderId);
   // const pinnedFolders = folders?.slice(0, 5) ?? [];
@@ -134,6 +136,29 @@ export function Sidebar({ onClose, className }: SidebarProps) {
             </Link>
           );
         })}
+
+        {/* 관리자 메뉴: 화면 role 이 ROLE_ADMIN 이고 서버 거부(403) 표시가 없을 때만 (설계 8.1·8.2절) */}
+        {isAdmin && (
+          <>
+            <div aria-hidden="true" className="h-px bg-white/8 mx-1.5 my-2.5" />
+            <Link
+              href="/admin"
+              onClick={onClose}
+              data-testid="nav-admin"
+              className={cn(
+                'flex items-center space-x-2 px-3 py-2 rounded-lg text-xs transition-colors select-none',
+                pathname.startsWith('/admin')
+                  ? 'bg-primary/20 text-violet-300'
+                  : 'text-gray-400 hover:text-white hover:bg-white/5'
+              )}
+            >
+              <div className="w-5 h-5 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[16px]!">admin_panel_settings</span>
+              </div>
+              <span>Admin</span>
+            </Link>
+          </>
+        )}
 
         {/* Pinned Folder list
         <div className="pt-4 pb-1 px-3 flex items-center justify-between">

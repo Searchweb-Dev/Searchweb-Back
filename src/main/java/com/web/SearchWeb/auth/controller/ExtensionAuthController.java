@@ -1,5 +1,6 @@
 package com.web.SearchWeb.auth.controller;
 
+import com.web.SearchWeb.admin.access.AccessRecorder;
 import com.web.SearchWeb.auth.controller.dto.AuthRequests;
 import com.web.SearchWeb.auth.controller.dto.AuthResponses;
 import com.web.SearchWeb.auth.service.AuthService;
@@ -23,6 +24,7 @@ public class ExtensionAuthController {
 
     private final AuthService authService;
     private final ExtensionAuthCodeService extensionAuthCodeService;
+    private final AccessRecorder accessRecorder;
 
     @PostMapping("/exchange")
     public ResponseEntity<ApiResponse<AuthResponses.TokenPair>> exchange(
@@ -30,6 +32,8 @@ public class ExtensionAuthController {
 
         Long memberId = extensionAuthCodeService.consumeCode(request.getCode());
         AuthResponses.TokenPair tokenPair = authService.issueTokenPairWithoutRevoking(memberId);
+        // 확장 프로그램 로그인 성공 = 접속 (실패해도 교환 결과 불변)
+        accessRecorder.record(memberId);
         return ResponseEntity.ok(ApiResponse.success(tokenPair));
     }
 
@@ -38,6 +42,8 @@ public class ExtensionAuthController {
             @Valid @RequestBody AuthRequests.ExtensionRefresh request) {
 
         AuthResponses.TokenPair tokenPair = authService.refresh(request.getRefreshToken());
+        // 토큰 갱신 성공 = 접속 (실패해도 갱신 결과 불변)
+        accessRecorder.recordAccessToken(tokenPair.getAccessToken());
         return ResponseEntity.ok(ApiResponse.success(tokenPair));
     }
 

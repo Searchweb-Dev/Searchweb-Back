@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  관리자 이용자 현황 조회 (기술 설계 6절). 조회 전용 SELECT 만 있다.
+  - M(회원 모집단): member.deleted_at IS NULL (정상·차단·관리자 포함)
+  - S(보관 중인 링크): 저장 건·폴더 미삭제, 폴더 소유자 = 생성 회원, 생성 회원 ∈ M
+  - H(저장 이력): S 와 같은 조인에서 폴더·저장 건 deleted_at 조건 없음(삭제 포함)
+  - 접속자: member_daily_access + 조회 시점 role <> ROLE_ADMIN, 탈퇴 제외 (조각 accessCountableMember 공유: 카드·필터)
+  - 시각 필터는 KST 경계 OffsetDateTime 으로 바인딩, 컬럼을 날짜로 바꿔 거르지 않는다.
+  - 날짜 묶기 (created_at AT TIME ZONE 'Asia/Seoul')::date
+  - 검색어는 LikeQueryNormalizer 로 이스케이프된 값(ESCAPE '\'). 실명(member_name)은 검색 조건에 쓰지 않는다.
+-->
+<mapper namespace="com.web.SearchWeb.admin.dao.AdminDao">
+
+    <!-- 접속자 집계·"최근 7일 접속" 필터가 함께 쓰는 회원 조건 (AC-05f: 카드 숫자 = 필터 결과 수) -->
+    <sql id="accessCountableMember">
+        ${alias}.deleted_at IS NULL AND ${alias}.role &lt;&gt; 'ROLE_ADMIN'
+    </sql>
+
+    <!-- 저장 건 → 소유 폴더(소유자 = 생성 회원) → M 회원 -->
+    <sql id="savedLinkOwnedByMember">
+          FROM member_saved_link msl
+          JOIN member_folder mf
+            ON mf.member_folder_id = msl.member_folder_id
+           AND mf.owner_member_id = msl.created_by_member_id
+          JOIN member m
+            ON m.member_id = msl.created_by_member_id
+           AND m.deleted_at IS NULL
+    </sql>
+
+    <resultMap id="OverviewRowMap" type="com.web.SearchWeb.admin.dao.AdminRows$OverviewRow">
+        <result property="totalMembers" column="total_members"/>
+        <result property="keptLinks" column="kept_links"/>
+        <result property="collectionStartedAt" column="collection_started_at" javaType="java.time.OffsetDateTime"/>
+        <result property="activeToday" column="active_today"/>
+        <result property="active7" column="active_7"/>
+        <result property="active30" column="active_30"/>
+    </resultMap>
+
+    <select id="selectOverview" resultMap="OverviewRowMap">
+        SELECT
+            (SELECT count(*) FROM member WHERE deleted_at IS NULL) AS total_members,
+            (SELECT count(*)
+               <include refid="savedLinkOwnedByMember"/>
+              WHERE msl.deleted_at IS NULL
+                AND mf.deleted_at IS NULL) AS kept_links,
+            (SELECT min(first_seen_at) FROM member_daily_access) AS collection_started_at,
+            acc.active_today, acc.active_7, acc.active_30
+          FROM (
+            SELECT count(DISTINCT a.member_id) FILTER (WHERE a.access_date = #{today}) AS active_today,
+                   count(DISTINCT a.member_id) FILTER (WHERE a.access_date BETWEEN #{d6} AND #{today}) AS active_7,
+                   count(DISTINCT a.member_id) AS active_30
+              FROM member_daily_access a
+              JOIN member m ON m.member_id = a.member_id
+             WHERE <include refid="accessCountableMember"><property name="alias" value="m"/></include>
+               AND a.access_date BETWEEN #{d29} AND #{today}
+          ) acc
+    </select>
+
+    <select id="selectCollectionStartedAt" resultType="java.time.OffsetDateTime">
+        SELECT min(first_seen_at) FROM member_daily_access
+    </select>
+
+    <resultMap id="DailyCountRowMap" type="com.web.SearchWeb.admin.dao.AdminRows$DailyCountRow">
+        <result property="kstDate" column="kst_date" javaType="java.time.LocalDate"/>
+        <result property="count" column="cnt"/>
+    </resultMap>
+
+    <select id="selectDailySignups" resultMap="DailyCountRowMap">
+        SELECT (created_at AT TIME ZONE 'Asia/Seoul')::date AS kst_date, count(*) AS cnt
+          FROM member
+         WHERE deleted_at IS NULL
+           AND created_at &gt;= #{fromTs}
+           AND created_at &lt;= #{asOf}
+         GROUP BY 1
+    </select>
+
+    <select id="selectDailySaves" resultMap="DailyCountRowMap">
+        SELECT (msl.created_at AT TIME ZONE 'Asia/Seoul')::date AS kst_date, count(*) AS cnt
+          <include refid="savedLinkOwnedByMember"/>
+         WHERE msl.created_at &gt;= #{fromTs}
+           AND msl.created_at &lt;= #{asOf}
+         GROUP BY 1
+    </select>
+
+    <select id="selectDailyAccess" resultMap="DailyCountRowMap">
+        SELECT a.access_date AS kst_date, count(DISTINCT a.member_id) AS cnt
+          FROM member_daily_access a
+          JOIN member m ON m.member_id = a.member_id
+         WHERE <include refid="accessCountableMember"><property name="alias" value="m"/></include>
+           AND a.access_date BETWEEN #{from} AND #{to}
+         GROUP BY a.access_date
+    </select>
+
+    <resultMap id="ActivationRowMap" type="com.web.SearchWeb.admin.dao.AdminRows$ActivationRow">
+        <result property="cohortSize" column="cohort_size"/>
+        <result property="firstSave" column="first_save"/>
+        <result property="cohort7" column="cohort_7"/>
+        <result property="sevenDaySave" column="seven_day_save"/>
+    </resultMap>
+
+    <!--
+      C = M 중 가입 ∈ [fromTs, T]. 첫 저장: 가입 시각 이상 ~ T 이하 H 가 하나 이상.
+      C7 = C 중 가입 + 168시간 ≤ T. 7일 저장: 가입 시각 이상 ~ 가입 + 168시간 이하 H 가 하나 이상.
+      ('7 days' 는 세션 시간대 일광절약 영향이 있어 쓰지 않는다, I-01)
+    -->
+    <select id="selectActivation" resultMap="ActivationRowMap">
+        WITH c AS (
+            SELECT member_id, created_at
+              FROM member
+             WHERE deleted_at IS NULL
+               AND created_at &gt;= #{fromTs}
+               AND created_at &lt;= #{asOf}
+        )
+        SELECT count(*) AS cohort_size,
+               COALESCE(sum(CASE WHEN EXISTS (
+                   SELECT 1 FROM member_saved_link msl
+                     JOIN member_folder mf
+                       ON mf.member_folder_id = msl.member_folder_id
+                      AND mf.owner_member_id = msl.created_by_member_id
+                    WHERE msl.created_by_member_id = c.member_id
+                      AND msl.created_at &gt;= c.created_at
+                      AND msl.created_at &lt;= #{asOf}) THEN 1 ELSE 0 END), 0) AS first_save,
+               COALESCE(sum(CASE WHEN c.created_at + interval '168 hours' &lt;= #{asOf} THEN 1 ELSE 0 END), 0) AS cohort_7,
+               COALESCE(sum(CASE WHEN c.created_at + interval '168 hours' &lt;= #{asOf} AND EXISTS (
+                   SELECT 1 FROM member_saved_link msl
+                     JOIN member_folder mf
+                       ON mf.member_folder_id = msl.member_folder_id
+                      AND mf.owner_member_id = msl.created_by_member_id
+                    WHERE msl.created_by_member_id = c.member_id
+                      AND msl.created_at &gt;= c.created_at
+                      AND msl.created_at &lt;= c.created_at + interval '168 hours') THEN 1 ELSE 0 END), 0) AS seven_day_save
+          FROM c
+    </select>
+
+    <!-- 회원 목록 모집단 + 검색 + 필터 (모두 AND) -->
+    <sql id="memberFilter">
+          FROM member mb
+         WHERE mb.deleted_at IS NULL
+        <if test="c.likeQuery != null">
+            <choose>
+                <when test="c.scope == 'EMAIL'">
+           AND LOWER(mb.email) LIKE '%' || LOWER(#{c.likeQuery}) || '%' ESCAPE '\'
+                </when>
+                <when test="c.scope == 'NICKNAME'">
+           AND LOWER(mb.nick_name) LIKE '%' || LOWER(#{c.likeQuery}) || '%' ESCAPE '\'
+                </when>
+                <otherwise>
+           AND (LOWER(mb.email) LIKE '%' || LOWER(#{c.likeQuery}) || '%' ESCAPE '\'
+                OR LOWER(mb.nick_name) LIKE '%' || LOWER(#{c.likeQuery}) || '%' ESCAPE '\')
+                </otherwise>
+            </choose>
+        </if>
+        <if test="c.blocked">
+           AND mb.status = 'blocked'
+        </if>
+        <if test="c.recentSignup">
+           AND mb.created_at &gt;= #{c.d6StartTs}
+           AND mb.created_at &lt;= #{c.asOf}
+        </if>
+        <if test="c.recentAccess">
+           AND <include refid="accessCountableMember"><property name="alias" value="mb"/></include>
+           AND EXISTS (SELECT 1 FROM member_daily_access a7
+                        WHERE a7.member_id = mb.member_id
+                          AND a7.access_date BETWEEN #{c.d6} AND #{c.today})
+        </if>
+    </sql>
+
+    <select id="countMembers" resultType="long">
+        SELECT count(*)
+        <include refid="memberFilter"/>
+    </select>
+
+    <resultMap id="MemberRowMap" type="com.web.SearchWeb.admin.dao.AdminRows$MemberRow">
+        <id property="memberId" column="member_id"/>
+        <result property="email" column="email"/>
+        <result property="memberName" column="member_name"/>
+        <result property="nickName" column="nick_name"/>
+        <result property="createdAt" column="created_at" javaType="java.time.OffsetDateTime"/>
+        <result property="status" column="status"/>
+        <result property="keptLinks" column="kept_links"/>
+        <result property="folderCount" column="folder_count"/>
+        <result property="lastActivityDate" column="last_activity_date" javaType="java.time.LocalDate"/>
+        <result property="lastActivitySource" column="last_activity_source"/>
+    </resultMap>
+
+    <!--
+      부풀림 방지: 저장 수·폴더 수·접속을 회원별로 먼저 묶은 뒤 회원 1행에 붙인다(태그 조인 없음).
+      마지막 활동일: 접속 기록 최신 날짜(ACCESS) → 없으면 H 최신 저장 KST 날짜(SAVE) → 없으면 null.
+      정렬은 고정 키로만 SQL 조각을 고르고, 동률은 회원 ID 내림차순, 활동 없음은 양방향 모두 마지막.
+    -->
+    <select id="selectMembers" resultMap="MemberRowMap">
+        WITH m AS (
+            SELECT mb.member_id, mb.email, mb.member_name, mb.nick_name, mb.created_at, mb.status
+            <include refid="memberFilter"/>
+        ), saves AS (
+            SELECT msl.created_by_member_id AS member_id,
+                   count(*) FILTER (WHERE msl.deleted_at IS NULL AND mf.deleted_at IS NULL) AS kept_links,
+                   max(msl.created_at) FILTER (WHERE msl.created_at &lt;= #{c.asOf}) AS last_saved_at
+              FROM member_saved_link msl
+              JOIN member_folder mf
+                ON mf.member_folder_id = msl.member_folder_id
+               AND mf.owner_member_id = msl.created_by_member_id
+             WHERE msl.created_by_member_id IN (SELECT member_id FROM m)
+             GROUP BY msl.created_by_member_id
+        ), folders AS (
+            SELECT owner_member_id AS member_id, count(*) AS folder_count
+              FROM member_folder
+             WHERE deleted_at IS NULL
+               AND owner_member_id IN (SELECT member_id FROM m)
+             GROUP BY owner_member_id
+        ), acc AS (
+            SELECT member_id, max(access_date) AS last_access_date
+              FROM member_daily_access
+             WHERE member_id IN (SELECT member_id FROM m)
+               AND access_date &lt;= #{c.today}
+             GROUP BY member_id
+        ), joined AS (
+            SELECT m.member_id, m.email, m.member_name, m.nick_name, m.created_at, m.status,
+                   COALESCE(s.kept_links, 0) AS kept_links,
+                   COALESCE(f.folder_count, 0) AS folder_count,
+                   COALESCE(acc.last_access_date, (s.last_saved_at AT TIME ZONE 'Asia/Seoul')::date) AS last_activity_date,
+                   CASE WHEN acc.last_access_date IS NOT NULL THEN 'ACCESS'
+                        WHEN s.last_saved_at IS NOT NULL THEN 'SAVE' END AS last_activity_source
+              FROM m
+              LEFT JOIN saves s ON s.member_id = m.member_id
+              LEFT JOIN folders f ON f.member_id = m.member_id
+              LEFT JOIN acc ON acc.member_id = m.member_id
+        )
+        SELECT member_id, email, member_name, nick_name, created_at, status,
+               kept_links, folder_count, last_activity_date, last_activity_source
+          FROM joined
+         ORDER BY
+        <choose>
+            <when test="c.sortKey == 'JOINED_ASC'">created_at ASC,</when>
+            <when test="c.sortKey == 'LAST_ACTIVITY_DESC'">last_activity_date DESC NULLS LAST,</when>
+            <when test="c.sortKey == 'LAST_ACTIVITY_ASC'">last_activity_date ASC NULLS LAST,</when>
+            <when test="c.sortKey == 'KEPT_LINKS_DESC'">kept_links DESC,</when>
+            <when test="c.sortKey == 'KEPT_LINKS_ASC'">kept_links ASC,</when>
+            <when test="c.sortKey == 'FOLDERS_DESC'">folder_count DESC,</when>
+            <when test="c.sortKey == 'FOLDERS_ASC'">folder_count ASC,</when>
+            <otherwise>created_at DESC,</otherwise>
+        </choose>
+               member_id DESC
+         LIMIT #{limit} OFFSET #{offset}
+    </select>
+</mapper>

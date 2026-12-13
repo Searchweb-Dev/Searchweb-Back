@@ -1,5 +1,6 @@
 package com.web.SearchWeb.config.jwt;
 
+import com.web.SearchWeb.admin.access.AccessRecorder;
 import com.web.SearchWeb.auth.error.AuthErrorCode;
 import com.web.SearchWeb.auth.error.AuthException;
 import com.web.SearchWeb.auth.service.AuthService;
@@ -39,6 +40,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
     private final ExtensionAuthCodeService extensionAuthCodeService;
     private final JwtProperties jwtProperties;
     private final HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository;
+    private final AccessRecorder accessRecorder;
 
     @Value("${app.oauth2.redirect-uri}")
     private String oauth2RedirectUri;
@@ -100,6 +102,8 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         }
 
         String refreshToken = authService.issueRefreshToken(memberId);
+        // 웹 로그인 성공 = 접속 (토큰 발급 트랜잭션 커밋 뒤, 실패해도 로그인 결과 불변)
+        accessRecorder.record(memberId);
 
         // 보안: 원본 토큰 노출 방지를 위해 마스킹 처리된 로그만 남김
         if (log.isDebugEnabled()) {

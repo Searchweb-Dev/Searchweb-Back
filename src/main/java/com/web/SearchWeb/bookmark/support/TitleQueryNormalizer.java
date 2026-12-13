@@ -1,5 +1,7 @@
 package com.web.SearchWeb.bookmark.support;
 
+import com.web.SearchWeb.common.support.LikeQueryNormalizer;
+
 /**
  * 표시 제목 검색어 정규화.
  * - 앞뒤 공백 제거, 빈 값은 null
@@ -11,17 +13,8 @@ public final class TitleQueryNormalizer {
     private TitleQueryNormalizer() {
     }
 
+    /** 규칙 본문은 공통 유틸 LikeQueryNormalizer 에 있고 여기서는 위임만 한다. */
     public static String normalize(String query) {
-        if (query == null) {
-            return null;
-        }
-        String trimmed = query.trim();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        return trimmed
-                .replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_");
+        return LikeQueryNormalizer.normalize(query);
     }
 }

@@ -703,3 +703,12 @@ CREATE INDEX IF NOT EXISTS idx_comment_member ON "comment" ("member_member_id");
 CREATE INDEX IF NOT EXISTS idx_likes_board ON "likes" ("board_board_id");
 CREATE INDEX IF NOT EXISTS idx_likes_member ON "likes" ("member_member_id");
 
+-- 관리자 이용자 현황: 회원별·KST 날짜별 접속 기록 1행 (새로 만드는 DB용, 기존 DB 는 admin_access_log_incremental.sql)
+CREATE TABLE IF NOT EXISTS "member_daily_access" (
+  "member_id"     bigint      NOT NULL,
+  "access_date"   date        NOT NULL,               -- KST 날짜(앱이 계산해 넣음)
+  "first_seen_at" timestamptz NOT NULL,               -- 그날 첫 기록 시각(앱 Clock 값). 전체 최솟값 = 기록 시작 R
+  CONSTRAINT pk_member_daily_access PRIMARY KEY ("member_id", "access_date"),
+  CONSTRAINT fk_member_daily_access_member_id
+    FOREIGN KEY ("member_id") REFERENCES "member"("member_id") ON DELETE CASCADE
+);

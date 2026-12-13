@@ -1,0 +1,13 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`calendar/ui Notice·상수 출력 불변 상수 값이 이동 전과 같다: constants 1`] = `
+{
+  "FOCUS_RING": "focus-visible:relative focus-visible:z-[2] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-violet-700 dark:focus-visible:outline-violet-300",
+  "SMALL_BUTTON": "inline-flex h-9 shrink-0 items-center justify-center rounded-md border border-gray-200 bg-white px-3 text-[12px] font-semibold leading-4 text-text-main hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/8 dark:bg-card-dark dark:hover:bg-white/5 focus-visible:relative focus-visible:z-[2] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-violet-700 dark:focus-visible:outline-violet-300",
+  "TEXT_FAINT": "text-[#6b6b74] dark:text-[#8b9ab0]",
+  "TEXT_MUTED": "text-[#63636b] dark:text-text-sub",
+  "TEXT_SUB": "text-text-sub dark:text-[#a5b1c2]",
+}
+`;
+
+exports[`calendar/ui Notice·상수 출력 불변 세 tone 의 Notice 출력이 이동 전과 같다: notices 1`] = `"<div><div class="flex flex-wrap items-center gap-2 rounded-md border px-2.5 py-2 text-[12px] leading-4 border-gray-200 bg-slate-50 dark:border-white/8 dark:bg-slate-900 text-text-sub dark:text-[#a5b1c2]"><span aria-hidden="true" class="material-symbols-outlined text-[18px]!">info</span><span class="min-w-0 flex-1">데이터 없음</span></div><div role="alert" data-testid="err" class="flex flex-wrap items-center gap-2 rounded-md border px-2.5 py-2 text-[12px] leading-4 border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/35 dark:bg-rose-500/12 dark:text-rose-300"><span aria-hidden="true" class="material-symbols-outlined text-[18px]!">error_outline</span><span class="min-w-0 flex-1">불러오지 못했습니다</span><button type="button">다시 시도</button></div><div class="flex flex-wrap items-center gap-2 rounded-md border px-2.5 py-2 text-[12px] leading-4 border-gray-200 bg-slate-50 dark:border-white/8 dark:bg-slate-900 text-text-sub dark:text-[#a5b1c2]"><span aria-hidden="true" class="material-symbols-outlined text-[18px]!">lock</span><span class="min-w-0 flex-1">권한 없음</span></div></div>"`;
