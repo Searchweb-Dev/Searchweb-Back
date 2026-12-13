@@ -32,7 +32,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * AC-08a 접속 기록 지점(리뷰 1회차 기획 R-4): 웹 로그인 성공·확장 프로그램 교환·확장 갱신 성공에서 기록기 1회,
+ * AC-08a 접속 기록 지점(구현 리뷰 보강): 웹 로그인 성공·확장 프로그램 교환·확장 갱신 성공에서 기록기 1회,
  * 실패 경로(허용되지 않은 리다이렉트·교환 코드 무효·갱신 토큰 무효)에서는 0회.
  * 기록기는 대역(mock)으로 두고 호출만 확인한다(실제 DB 기록·동시 요청 1행은 AdminPgIntegrationTest 담당).
  */

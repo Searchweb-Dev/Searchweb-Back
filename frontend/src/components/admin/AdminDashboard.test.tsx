@@ -603,7 +603,7 @@ test('729/730 경계: 730 이면 표', async () => {
   expect(await screen.findByTestId('member-table')).toBeInTheDocument();
 });
 
-// ---------------- 리뷰 1회차 보강 (기획 R-1·R-2·R-3·R-6·R-7, 디자인 D-5) ----------------
+// ---------------- 구현 리뷰 반영 보강 시험 (기획·디자인 검토 지적) ----------------
 
 test('인증 초기화 중(role 미확인): 로딩만 보이고 관리자 API 0회 → 관리자 확인 후 네 API 요청 (AC-01d, R-1)', async () => {
   const initialize = jest.fn();

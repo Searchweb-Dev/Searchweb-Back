@@ -2,7 +2,7 @@ import React from 'react';
 import { createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { HelpTip } from './HelpTip';
 
-/** 리뷰 1회차 D-5: 글자 트리거는 마우스 누르기 기본 동작(글자 끌어 선택)을 막지 않는다. */
+/** 구현 리뷰 반영: 글자 트리거는 마우스 누르기 기본 동작(글자 끌어 선택)을 막지 않는다. */
 
 function pointerDown(el: Element, pointerType: string) {
   const ev = createEvent.pointerDown(el, { pointerType, button: 0 });
@@ -46,7 +46,7 @@ test('글자 트리거: 누르기 → 열림, 다시 누르기 → 닫힘, 글�
   window.getSelection()!.removeAllRanges();
 });
 
-/** 리뷰 2회차 D2-1: "끌어 선택 직후 누르기 무시"는 트리거(칸) 안 선택만 본다. 다른 곳에 남은 선택은 탭을 막지 않는다. */
+/** 구현 리뷰 반영(누르기 판단 범위): "끌어 선택 직후 누르기 무시"는 트리거(칸) 안 선택만 본다. 다른 곳에 남은 선택은 탭을 막지 않는다. */
 
 function tap(el: Element) {
   pointerDown(el, 'touch');

@@ -225,7 +225,7 @@ class AdminPgPerformanceTest {
         Files.writeString(file, out.toString(), StandardCharsets.UTF_8);
         System.out.println(out);
         assertThat(counts.get("saves")).isGreaterThan(100_000L);
-        // 실패 기준: API p95 2,000ms (사용자 결정 decisions.md 2026-12-12 15:5x KST — 성능 판정은 명세 Q-06 화면 3초,
+        // 실패 기준: API p95 2,000ms (성능 판정 기준 조정(2026-12-12 결정) — 성능 판정은 명세 Q-06 화면 3초,
         // API p95 1초는 참고 목표, 중대량 조회는 API p95 2초까지 허용). 1초 참고 목표 충족 여부는 결과 파일 worst_p95 줄에 기록.
         assertThat(worstP95).as("API p95 (ms)").isLessThan(2000.0);
     }

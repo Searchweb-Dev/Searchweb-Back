@@ -393,7 +393,7 @@ class AdminPgIntegrationTest {
         assertThat(p7.get("daily")).hasSize(7);
         assertThat(p7.get("newMembers").asLong()).isEqualTo(2); // u2 u3
 
-        // 90일(리뷰 1회차 R-5): 칸 90개, from = D-89, to = 오늘, 날짜 엄격한 오름차순·하루 간격
+        // 90일(구현 리뷰 보강): 칸 90개, from = D-89, to = 오늘, 날짜 엄격한 오름차순·하루 간격
         JsonNode p90 = period(a, 90);
         assertThat(p90.get("daily")).hasSize(90);
         assertThat(p90.get("from").asText()).isEqualTo("2026-10-11");
