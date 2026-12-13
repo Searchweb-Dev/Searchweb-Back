@@ -40,7 +40,7 @@ public class AccessRecorder {
     private final ExecutorService executor;
     private final boolean ownsExecutor;
     /** 회원별 "그날 기록 중/완료" 표시(인스턴스별). */
-    private final ConcurrentHashMap<Long, LocalDate> marks = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, LocalDate> marks;
 
     @Autowired
     public AccessRecorder(AccessLogWriter writer, Clock clock, JwtUtils jwtUtils) {
@@ -50,11 +50,18 @@ public class AccessRecorder {
     /** 시험용: 실행기를 바꿔 끼운다. */
     AccessRecorder(AccessLogWriter writer, Clock clock, JwtUtils jwtUtils, ExecutorService executor,
                    boolean ownsExecutor) {
+        this(writer, clock, jwtUtils, executor, ownsExecutor, new ConcurrentHashMap<>());
+    }
+
+    /** 시험용: 표시 저장소도 바꿔 끼운다(동시 교체 경쟁 재현). */
+    AccessRecorder(AccessLogWriter writer, Clock clock, JwtUtils jwtUtils, ExecutorService executor,
+                   boolean ownsExecutor, ConcurrentHashMap<Long, LocalDate> marks) {
         this.writer = writer;
         this.clock = clock;
         this.jwtUtils = jwtUtils;
         this.executor = executor;
         this.ownsExecutor = ownsExecutor;
+        this.marks = marks;
     }
 
     private static ExecutorService newSingleWorker() {
@@ -76,15 +83,18 @@ public class AccessRecorder {
             }
             Instant now = clock.instant();
             date = KstDates.dateOf(now);
-            LocalDate prev = marks.get(memberId);
-            if (date.equals(prev)) {
-                return;
-            }
-            boolean claimed = prev == null
-                    ? marks.putIfAbsent(memberId, date) == null
-                    : marks.replace(memberId, prev, date);
-            if (!claimed) {
-                return; // 다른 요청이 같은 날 기록을 맡았다
+            // 표시 교체에 실패하면 다시 읽는다: 다른 요청이 같은 날로 바꿨으면 끝, 다른 날(자정 경계)로 바꿨으면 다시 시도
+            while (true) {
+                LocalDate prev = marks.get(memberId);
+                if (date.equals(prev)) {
+                    return; // 같은 날 기록을 이미 맡았거나 끝냈다
+                }
+                boolean claimed = prev == null
+                        ? marks.putIfAbsent(memberId, date) == null
+                        : marks.replace(memberId, prev, date);
+                if (claimed) {
+                    break;
+                }
             }
             final LocalDate d = date;
             final OffsetDateTime firstSeenAt = OffsetDateTime.ofInstant(now, ZoneOffset.UTC);

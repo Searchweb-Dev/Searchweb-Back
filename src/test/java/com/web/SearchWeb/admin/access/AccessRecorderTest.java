@@ -17,6 +17,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -166,5 +167,50 @@ class AccessRecorderTest {
         verify(writer, never()).write(anyLong(), any(), any());
         assertThat(logs.list).hasSize(1);
         assertThat(logs.list.get(0).getFormattedMessage()).contains("kind=TOKEN_PARSE");
+    }
+
+    /** 표시 교체 직전에 다른 요청이 표시를 바꾸는 경쟁을 흉내 내는 저장소: 첫 교체 때 먼저 competing 값으로 바꿔 둔다. */
+    static ConcurrentHashMap<Long, LocalDate> racingMarks(LocalDate competing) {
+        return new ConcurrentHashMap<>() {
+            boolean raced;
+
+            @Override
+            public boolean replace(Long key, LocalDate oldValue, LocalDate newValue) {
+                if (!raced) {
+                    raced = true;
+                    super.put(key, competing);
+                }
+                return super.replace(key, oldValue, newValue);
+            }
+        };
+    }
+
+    @Test
+    void midnightRaceRereadsMarkAndStillRecordsNewDay() {
+        LocalDate d0 = LocalDate.of(2027, 1, 7);
+        LocalDate d1 = LocalDate.of(2027, 1, 8);
+        LocalDate d2 = LocalDate.of(2027, 1, 9);
+        ConcurrentHashMap<Long, LocalDate> marks = racingMarks(d1);
+        marks.put(MEMBER, d0);
+        AccessRecorder r = new AccessRecorder(writer, clock, null, executor, false, marks);
+        // 자정 직후 요청 B 가 D0 을 읽은 뒤, 자정 직전 요청 A 가 표시를 D1 로 바꾼 상황
+        clock.now = Instant.parse("2027-01-08T15:00:00Z"); // 2027-01-09 00:00 KST
+        r.record(MEMBER);
+        verify(writer).write(eq(MEMBER), eq(d2), eq(OffsetDateTime.parse("2027-01-08T15:00:00Z")));
+        assertThat(marks.get(MEMBER)).isEqualTo(d2);
+        assertThat(logs.list).isEmpty();
+    }
+
+    @Test
+    void sameDayRaceStillWritesOnce() {
+        LocalDate d0 = LocalDate.of(2027, 1, 7);
+        LocalDate today = LocalDate.of(2027, 1, 8);
+        ConcurrentHashMap<Long, LocalDate> marks = racingMarks(today);
+        marks.put(MEMBER, d0);
+        AccessRecorder r = new AccessRecorder(writer, clock, null, executor, false, marks);
+        // 다른 요청이 같은 날 기록을 먼저 맡으면 이 요청은 쓰지 않는다(같은 날 중복 억제 유지)
+        r.record(MEMBER);
+        verify(writer, never()).write(anyLong(), any(), any());
+        assertThat(marks.get(MEMBER)).isEqualTo(today);
     }
 }
