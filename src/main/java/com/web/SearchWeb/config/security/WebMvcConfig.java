@@ -30,9 +30,12 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        // 권한 검사를 통과한 인증 API 요청을 접속으로 기록 (관리자 이용자 현황, 로그아웃 제외).
+        // 권한 검사를 통과한 인증 API 요청을 접속으로 기록 (관리자 이용자 현황).
+        // 로그아웃은 기록하지 않는다. 토큰 갱신·확장 프로그램 코드 교환은 실패해도 Bearer 만으로 여기 도달할 수 있으므로
+        // 인터셉터에서 빼고, 성공했을 때 각 컨트롤러가 기록한다(갱신 실패는 기록하지 않음).
         registry.addInterceptor(accessRecordInterceptor)
                 .addPathPatterns("/api/**")
-                .excludePathPatterns("/api/auth/logout", "/api/auth/extension/logout");
+                .excludePathPatterns("/api/auth/logout", "/api/auth/extension/logout",
+                        "/api/auth/refresh", "/api/auth/extension/refresh", "/api/auth/extension/exchange");
     }
 }

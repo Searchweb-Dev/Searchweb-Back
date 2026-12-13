@@ -824,6 +824,9 @@ class AdminPgIntegrationTest {
         long expired = user("expired@r.test", "2026-11-01T00:00:00Z");
         long leaver = user("leaver@r.test", "2026-11-01T00:00:00Z");
         long normal = user("normal@r.test", "2026-11-01T00:00:00Z");
+        long webRefreshFail = user("web-refresh-fail@r.test", "2026-11-01T00:00:00Z");
+        long extRefreshFail = user("ext-refresh-fail@r.test", "2026-11-01T00:00:00Z");
+        long exchangeFail = user("exchange-fail@r.test", "2026-11-01T00:00:00Z");
         long adm = member("adm@r.test", null, null, "ROLE_ADMIN", "active", "2026-11-01T00:00:00Z", false);
 
         String rt = authService.issueRefreshToken(refresher);
@@ -845,6 +848,16 @@ class AdminPgIntegrationTest {
         lh.add(HttpHeaders.COOKIE, "refreshToken=" + leaverRt);
         assertThat(http.exchange(URI.create(http.getRootUri() + "/api/auth/logout"), HttpMethod.POST,
                 new HttpEntity<>(lh), String.class).getStatusCode().value()).isEqualTo(200);
+        // 유효한 Bearer 가 붙어 있어도 갱신·교환이 실패하면 기록하지 않는다(인터셉터 제외, 성공 때만 컨트롤러가 기록)
+        HttpHeaders wb = new HttpHeaders();
+        wb.setBearerAuth(token(webRefreshFail, "ROLE_USER"));
+        wb.add(HttpHeaders.COOKIE, "refreshToken=not-a-token");
+        assertThat(http.exchange(URI.create(http.getRootUri() + "/api/auth/refresh"), HttpMethod.POST,
+                new HttpEntity<>(wb), String.class).getStatusCode().value()).isEqualTo(401);
+        assertThat(call(HttpMethod.POST, "/api/auth/extension/refresh", token(extRefreshFail, "ROLE_USER"),
+                "{\"refreshToken\":\"not-a-token\"}").getStatusCode().value()).isEqualTo(401);
+        assertThat(call(HttpMethod.POST, "/api/auth/extension/exchange", token(exchangeFail, "ROLE_USER"),
+                "{\"code\":\"not-a-code\"}").getStatusCode().value()).isEqualTo(401);
         ok(HttpMethod.GET, "/api/auth/member", token(normal, "ROLE_USER"), null);
         overview(admin(adm));
 
@@ -855,6 +868,9 @@ class AdminPgIntegrationTest {
         assertThat(accessRows(forbidden)).isZero();
         assertThat(accessRows(expired)).isZero();
         assertThat(accessRows(leaver)).isZero();
+        assertThat(accessRows(webRefreshFail)).isZero();
+        assertThat(accessRows(extRefreshFail)).isZero();
+        assertThat(accessRows(exchangeFail)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM member_daily_access", Long.class)).isEqualTo(3);
         // 관리자 행은 있지만 오늘 접속자에서 빠진다
         assertThat(overview(admin(adm)).at("/activeMembers/today/count").asLong()).isEqualTo(2);
