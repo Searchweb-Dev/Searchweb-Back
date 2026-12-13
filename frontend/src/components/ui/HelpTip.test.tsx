@@ -117,3 +117,22 @@ describe('D2-1 다른 곳 선택과 트리거 안 선택 구분', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('전체 주소');
   });
 });
+
+/** 외부 닫기 신호(목록 갱신 등)로 닫히면 누르기 고정도 풀린다. */
+test('누르기로 고정한 상자가 외부 닫기 신호로 닫힌 뒤, 초점으로 다시 열면 초점 이탈로 닫힌다', () => {
+  const { rerender } = render(<HelpTip content="설명" closeSignal={1} />);
+  const btn = screen.getByRole('button', { name: '설명 보기' });
+  fireEvent.click(btn);
+  expect(screen.getByRole('tooltip')).toHaveTextContent('설명');
+  rerender(<HelpTip content="설명" closeSignal={2} />);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  fireEvent.focus(btn);
+  expect(screen.getByRole('tooltip')).toHaveTextContent('설명');
+  fireEvent.blur(btn);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  // 누르기 고정은 그대로 동작한다
+  fireEvent.click(btn);
+  expect(screen.getByRole('tooltip')).toHaveTextContent('설명');
+  fireEvent.click(btn);
+  expect(screen.queryByRole('tooltip')).toBeNull();
+});

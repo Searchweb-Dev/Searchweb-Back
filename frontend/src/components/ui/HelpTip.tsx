@@ -71,6 +71,10 @@ export function HelpTip({
     setSeenSignal(closeSignal);
     if (open) setOpen(false);
   }
+  // 외부 신호로 닫힌 뒤에는 누르기 고정도 풀어, 이후 마우스 올림·초점으로 연 상자가 보통처럼 닫히게 한다
+  useEffect(() => {
+    pinned.current = false;
+  }, [closeSignal]);
 
   useEffect(() => () => {
     if (closeCurrent === close) closeCurrent = null;
