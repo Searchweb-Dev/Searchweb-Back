@@ -77,7 +77,9 @@ public class AdminDashboardService {
         Map<LocalDate, Long> signups = toMap(dao.selectDailySignups(fromTs, t));
         Map<LocalDate, Long> saves = toMap(dao.selectDailySaves(fromTs, t));
         Map<LocalDate, Long> access = toMap(dao.selectDailyAccess(from, today));
-        OffsetDateTime r = KstDates.toKst(dao.selectCollectionStartedAt());
+        // 수집 상태·B 판정은 절삭 전 원본 R 로 한다(자정 + 초 미만도 부분 수집). 응답 표시값만 초 단위.
+        OffsetDateTime rawR = dao.selectCollectionStartedAt();
+        OffsetDateTime r = KstDates.toKst(rawR);
 
         List<AdminResponses.DailyPoint> daily = new ArrayList<>(days);
         long newMembers = 0;
@@ -87,12 +89,12 @@ public class AdminDashboardService {
             long h = saves.getOrDefault(d, 0L);
             newMembers += s;
             saveCount += h;
-            AccessDayStateCalculator.Result st = AccessDayStateCalculator.of(d, r, access.getOrDefault(d, 0L));
+            AccessDayStateCalculator.Result st = AccessDayStateCalculator.of(d, rawR, access.getOrDefault(d, 0L));
             daily.add(new AdminResponses.DailyPoint(d, s, h,
                     new AdminResponses.DailyAccess(st.state().name(), st.count())));
         }
         return new AdminResponses.Period(asOf, days, from, today, r,
-                AccessDayStateCalculator.fullCollectionFrom(r), newMembers, saveCount,
+                AccessDayStateCalculator.fullCollectionFrom(rawR), newMembers, saveCount,
                 newMembers == 0 && saveCount == 0, daily);
     }
 

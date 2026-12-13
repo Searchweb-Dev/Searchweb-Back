@@ -133,6 +133,26 @@ class AdminDashboardServiceTest {
     }
 
     @Test
+    void periodKeepsSubSecondRForStateButShowsSeconds() {
+        when(dao.selectDailySignups(any(), any())).thenReturn(List.of());
+        when(dao.selectDailySaves(any(), any())).thenReturn(List.of());
+        when(dao.selectDailyAccess(any(), any())).thenReturn(List.of());
+        // 2027-01-03 00:00:00.300 KST: 자정이 아니므로 그날은 부분 수집, 완전 수집은 다음날부터
+        when(dao.selectCollectionStartedAt()).thenReturn(OffsetDateTime.parse("2027-01-02T15:00:00.300Z"));
+        AdminResponses.Period p = service.period("7");
+        assertThat(p.collectionStartedAt().toString()).isEqualTo("2027-01-03T00:00+09:00");
+        assertThat(p.fullCollectionFrom()).isEqualTo(LocalDate.of(2027, 1, 4));
+        assertThat(p.daily().get(1).date()).isEqualTo(LocalDate.of(2027, 1, 3));
+        assertThat(p.daily().get(1).access().state()).isEqualTo("PARTIAL");
+
+        // 정확한 자정이면 그날부터 완전 수집(기존 규칙 유지)
+        when(dao.selectCollectionStartedAt()).thenReturn(OffsetDateTime.parse("2027-01-02T15:00:00Z"));
+        AdminResponses.Period exact = service.period("7");
+        assertThat(exact.fullCollectionFrom()).isEqualTo(LocalDate.of(2027, 1, 3));
+        assertThat(exact.daily().get(1).access().state()).isEqualTo("ZERO");
+    }
+
+    @Test
     void periodNoDataIgnoresAccess() {
         when(dao.selectDailySignups(any(), any())).thenReturn(List.of());
         when(dao.selectDailySaves(any(), any())).thenReturn(List.of());
