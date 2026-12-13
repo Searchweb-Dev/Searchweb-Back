@@ -98,6 +98,34 @@ export function MemberSection({ query, setQuery, result, refreshing, narrow, rel
     if (!busy) anchor.current = null;
   });
 
+  // 표↔카드 전환 때 목록 안에 있던 초점이 사라지면 목록 상자로 옮긴다(설계 8.9). 목록 밖 초점(검색창 등)은 그대로 둔다.
+  // 지워지는 요소는 blur 를 보장하지 않으므로, 마지막 초점 위치를 focusin·바깥 누르기로 기록해 둔다.
+  const focusInList = useRef(false);
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      focusInList.current = !!boxRef.current?.contains(e.target as Node);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) focusInList.current = false;
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, []);
+  const prevNarrow = useRef(narrow);
+  useLayoutEffect(() => {
+    const before = prevNarrow.current;
+    prevNarrow.current = narrow;
+    if (before === null || narrow === null || before === narrow || !focusInList.current) return;
+    const active = document.activeElement;
+    // 초점이 아직 살아 있으면(쪽 이동 등 유지된 요소) 옮기지 않는다
+    if (active && active !== document.body && active.isConnected) return;
+    boxRef.current?.focus({ preventScroll: true });
+  }, [narrow]);
+
   const update = (anchorEl: HTMLElement | null, fn: (q: MemberQuery) => MemberQuery) => {
     beginChange(anchorEl);
     setQuery(fn);
@@ -109,6 +137,8 @@ export function MemberSection({ query, setQuery, result, refreshing, narrow, rel
   const total = shown && !busy ? shown.totalCount : null;
   const search = useInstantSearch({
     delayMs: 250,
+    // 전체 실패 안내 뒤 다시 마운트돼도 입력창·적용값을 부모에 유지된 검색어와 맞춘다
+    initial: query.query,
     onApply: (q) => update(searchAnchor.current, (s) => ({ ...s, query: q, page: 1 })),
   });
   /** 모두 지우기·검색·필터 모두 지우기: 검색어·필터 해제(범위·정렬 유지), 1쪽 — 한 번의 조회. */
@@ -140,7 +170,7 @@ export function MemberSection({ query, setQuery, result, refreshing, narrow, rel
       {showApplied && (
         <AppliedLine query={query} total={total} onClearAll={clearAll} />
       )}
-      <div ref={boxRef} style={minH ? { minHeight: minH } : undefined} data-testid="member-box">
+      <div ref={boxRef} tabIndex={-1} className="outline-none" style={minH ? { minHeight: minH } : undefined} data-testid="member-box">
         {view === 'error' ? (
           <AreaError text={T.areaFail.members} onRetry={result.refetch} retrying={false} testId="error-members" />
         ) : view === 'skeleton' || narrow === null || !shown ? (

@@ -784,3 +784,53 @@ test('말줄임된 이메일: 툴팁·Tab 정지가 붙고, 창 크기 변경 �
     delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
   }
 });
+
+// ---------------- 재마운트 검색어 복원·표↔카드 전환 초점 ----------------
+
+test('검색 적용 뒤 네 영역 모두 실패 → 다시 시도: 입력창이 적용 검색어를 보이고, 지우면 검색이 풀린다', async () => {
+  route();
+  renderPage();
+  await screen.findByTestId('member-table');
+  const input = screen.getByRole('textbox');
+  fireEvent.change(input, { target: { value: 'kim' } });
+  fireEvent.keyDown(input, { key: 'Enter', keyCode: 13 });
+  await waitFor(() => expect(JSON.parse(calls('/members/search').at(-1)![1].body).query).toBe('kim'));
+  await screen.findByTestId('member-table');
+  const e500 = () => { throw new ApiError({ message: 'x', status: 500 }); };
+  route({ overview: e500, period: e500, activation: e500, members: e500 });
+  fireEvent.click(screen.getByTestId('refresh'));
+  const box = await screen.findByTestId('all-fail');
+  route();
+  fireEvent.click(within(box).getByRole('button', { name: '다시 시도' }));
+  await screen.findByTestId('member-table');
+  expect(JSON.parse(calls('/members/search').at(-1)![1].body).query).toBe('kim');
+  const again = screen.getByRole('textbox');
+  expect(again).toHaveValue('kim');
+  const n = calls('/members/search').length;
+  fireEvent.change(again, { target: { value: '' } });
+  await waitFor(() => expect(calls('/members/search').length).toBe(n + 1));
+  expect(JSON.parse(calls('/members/search').at(-1)![1].body).query).toBeNull();
+}, 20000);
+
+test('표↔카드 전환: 목록 안 초점은 목록 상자로 옮기고, 목록 밖 초점(검색창)은 그대로 둔다 (설계 8.9)', async () => {
+  route();
+  renderPage();
+  await screen.findByTestId('member-table');
+  const sortBtn = screen.getByTitle('보관 링크 수 기준 정렬');
+  act(() => { sortBtn.focus(); });
+  expect(document.activeElement).toBe(sortBtn);
+  (globalThis as { __adminWidth?: number }).__adminWidth = 729;
+  act(() => { fireObservers(); });
+  await screen.findByTestId('member-cards');
+  expect(screen.queryByTestId('member-table')).toBeNull();
+  const box = screen.getByTestId('member-box');
+  expect(box).toHaveAttribute('tabindex', '-1');
+  expect(document.activeElement).toBe(box);
+  // 검색창에 초점이 있으면 전환해도 옮기지 않는다
+  const input = screen.getByRole('textbox');
+  act(() => { input.focus(); });
+  (globalThis as { __adminWidth?: number }).__adminWidth = 730;
+  act(() => { fireObservers(); });
+  await screen.findByTestId('member-table');
+  expect(document.activeElement).toBe(input);
+});
