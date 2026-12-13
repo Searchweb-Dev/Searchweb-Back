@@ -79,4 +79,30 @@ class NameMaskerTest {
         String masked = NameMasker.mask("홍길동");
         assertThat(masked).doesNotContain("길");
     }
+
+    @Test
+    void nonEmojiZwjJoinedLettersAreMaskedSeparately() {
+        String zwj = "\u200D";
+        String masked = NameMasker.mask("A" + zwj + "B" + zwj + "C D E");
+        assertThat(masked).doesNotContain("B").doesNotContain("C").doesNotContain("D");
+        assertThat(masked).startsWith("A").endsWith("E");
+        // 한글도 같음: 가운데 글자 노출 없음
+        String ko = NameMasker.mask("홍" + zwj + "길" + zwj + "동");
+        assertThat(ko).doesNotContain("길").startsWith("홍").endsWith("동");
+        // 이모지 ZWJ 결합은 계속 한 글자
+        String family = "\uD83D\uDC68" + zwj + "\uD83D\uDC69" + zwj + "\uD83D\uDC67";
+        assertThat(NameMasker.mask(family + "가나")).isEqualTo(family + "*나");
+        // 이모지 뒤 ZWJ 로 이은 일반 글자는 합치지 않는다
+        assertThat(NameMasker.mask("\uD83D\uDC68" + zwj + "AB")).doesNotContain("A");
+    }
+
+    @Test
+    void noBreakSpaceIsTreatedAsSpace() {
+        assertThat(NameMasker.mask("Kim\u00A0Min")).isEqualTo("K**\u00A0**n");
+        assertThat(NameMasker.mask("\u00A0홍길동\u00A0")).isEqualTo("홍*동");
+        assertThat(NameMasker.mask("\u00A0\u202F\u2007")).isNull();
+        assertThat(NameMasker.mask("A\u00A0B")).isEqualTo("A\u00A0*");
+        // 일반 공백 보존(기존 동작)
+        assertThat(NameMasker.mask("Kim Min")).isEqualTo("K** **n");
+    }
 }
