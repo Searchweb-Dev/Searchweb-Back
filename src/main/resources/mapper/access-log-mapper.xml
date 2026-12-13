@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!--
+  접속 기록 쓰기 (기술 설계 4.1·4.3절). 회원·KST 날짜마다 1행, 동시 요청은 기본키 + ON CONFLICT DO NOTHING 으로 1행.
+  first_seen_at 은 앱 Clock 값(DB now() 미사용) — min(first_seen_at) 이 기록 시작 R.
+-->
+<mapper namespace="com.web.SearchWeb.admin.access.AccessLogDao">
+
+    <insert id="insertIfAbsent">
+        INSERT INTO member_daily_access (member_id, access_date, first_seen_at)
+        VALUES (#{memberId}, #{accessDate}, #{firstSeenAt})
+        ON CONFLICT (member_id, access_date) DO NOTHING
+    </insert>
+</mapper>

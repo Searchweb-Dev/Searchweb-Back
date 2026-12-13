@@ -83,7 +83,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/extension/exchange", "/api/auth/extension/refresh", "/api/auth/extension/logout").permitAll()
                         .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
                         
-                        // 2. 관리자 전용 엔드포인트
+                        // 2. 관리자 전용 엔드포인트 (/api/admin/** 는 /admin/** 규칙에 걸리지 않으므로 따로 둔다)
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         
                         // 3. 그 외 모든 요청 (기본 정책): 인증 필요 (보안 강화)

@@ -1,5 +1,6 @@
 package com.web.SearchWeb.auth.controller;
 
+import com.web.SearchWeb.admin.access.AccessRecorder;
 import com.web.SearchWeb.auth.controller.dto.AuthResponses;
 import com.web.SearchWeb.auth.service.AuthService;
 import com.web.SearchWeb.config.common.ApiResponse;
@@ -33,6 +34,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final JwtProperties jwtProperties;
+    private final AccessRecorder accessRecorder;
 
     @Value("${app.cookie.secure}")
     private boolean cookieSecure;
@@ -60,6 +62,8 @@ public class AuthController {
         log.debug("[RefreshController] refreshToken cookie received");
 
         AuthResponses.TokenPair tokenPair = authService.refresh(refreshToken);
+        // 토큰 갱신 성공 = 접속 (인증 서비스 트랜잭션 밖, 실패해도 갱신 결과 불변)
+        accessRecorder.recordAccessToken(tokenPair.getAccessToken());
 
         ResponseCookie cookie = createRefreshTokenCookie(
                 tokenPair.getRefreshToken(),

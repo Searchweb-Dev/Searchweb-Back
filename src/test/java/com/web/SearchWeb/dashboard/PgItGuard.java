@@ -24,15 +24,15 @@ import java.util.regex.Pattern;
  * <p>한 {@code pgIntegrationTest} 실행(같은 JVM·같은 PG_IT_RUN_ID)에서 여러 시험 클래스가 각자 새 스키마를 쓰도록
  * 클래스마다 고정 태그({@link #CLASS_TAG})를 붙인다. 기존 스키마 거부 조건은 그대로다.</p>
  */
-final class PgItGuard {
+public final class PgItGuard {
 
     static final Set<String> LOOPBACK = Set.of("127.0.0.1", "localhost", "[::1]");
     static final Pattern RUN_ID = Pattern.compile("[a-z0-9]{8,32}");
     static final Pattern CLASS_TAG = Pattern.compile("[a-z0-9]{1,8}");
     static final Pattern DB_NAME = Pattern.compile("calendar_pgit[a-z0-9_]{0,40}");
 
-    record Target(String url, String user, String password, String dbName, String schema) {
-        String schemaUrl() {
+    public record Target(String url, String user, String password, String dbName, String schema) {
+        public String schemaUrl() {
             return url + "?currentSchema=" + schema;
         }
     }
@@ -41,7 +41,7 @@ final class PgItGuard {
     }
 
     /** 환경변수만 검사(네트워크 접속 없음). 스키마 pgit_&lt;RUN_ID&gt;. */
-    static Target validate(java.util.function.Function<String, String> env) {
+    public static Target validate(java.util.function.Function<String, String> env) {
         return validate(env, null);
     }
 
@@ -49,7 +49,7 @@ final class PgItGuard {
      * 환경변수만 검사(네트워크 접속 없음). classTag 가 있으면 스키마 pgit_&lt;RUN_ID&gt;_&lt;classTag&gt;
      * (같은 실행의 다른 시험 클래스와 스키마가 겹치지 않게 한다).
      */
-    static Target validate(java.util.function.Function<String, String> env, String classTag) {
+    public static Target validate(java.util.function.Function<String, String> env, String classTag) {
         if (classTag != null && !CLASS_TAG.matcher(classTag).matches()) {
             throw refuse("class tag must match [a-z0-9]{1,8}");
         }
@@ -91,7 +91,7 @@ final class PgItGuard {
     }
 
     /** 서버 측 확인 후 새 스키마 생성. 여기까지 통과해야 Spring 컨텍스트가 DB 를 쓴다. */
-    static Target prepare(Target t) {
+    public static Target prepare(Target t) {
         try (Connection c = DriverManager.getConnection(t.url(), t.user(), t.password())) {
             try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery("select current_database()")) {
                 rs.next();
@@ -118,7 +118,7 @@ final class PgItGuard {
     }
 
     /** TRUNCATE 직전 재확인: 현재 세션 스키마가 이번 실행 스키마여야 한다. */
-    static void assertRunSchema(String currentSchema, Target t) {
+    public static void assertRunSchema(String currentSchema, Target t) {
         if (!t.schema().equals(currentSchema)) {
             throw refuse("current_schema is not the run schema");
         }
