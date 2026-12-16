@@ -1,0 +1,5 @@
+{
+  "createFailed": "Couldn't create the folder. Please try again.",
+  "createUncertain": "Result unclear. Check the refreshed list.",
+  "createUnverified": "Couldn't verify the result. Recheck later."
+}

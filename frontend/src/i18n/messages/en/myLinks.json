@@ -1,0 +1,8 @@
+{
+  "pinnedLoading": "Loading pinned folders...",
+  "pinnedError": "Couldn't load pinned folders.",
+  "pinnedEmpty": "Pin the folders you use most 📌",
+  "popupModeTitle": "Open folders in a pop-up drawer",
+  "fixedModeTitle": "Keep the right panel open",
+  "foldersError": "Couldn't load your folders"
+}

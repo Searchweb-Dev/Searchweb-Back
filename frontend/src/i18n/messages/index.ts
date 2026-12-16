@@ -11,6 +11,11 @@ import landing from './ko/landing.json';
 import landingHeader from './ko/landingHeader.json';
 import footer from './ko/footer.json';
 import login from './ko/login.json';
+import myLinks from './ko/myLinks.json';
+import linkPanel from './ko/linkPanel.json';
+import pin from './ko/pin.json';
+import folder from './ko/folder.json';
+import ui from './ko/ui.json';
 
 export const koMessages = {
   common,
@@ -21,6 +26,11 @@ export const koMessages = {
   landingHeader,
   footer,
   login,
+  myLinks,
+  linkPanel,
+  pin,
+  folder,
+  ui,
 };
 
 export type Messages = typeof koMessages;

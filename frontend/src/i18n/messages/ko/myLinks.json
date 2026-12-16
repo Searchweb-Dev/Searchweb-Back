@@ -1,0 +1,8 @@
+{
+  "pinnedLoading": "고정 폴더를 불러오는 중...",
+  "pinnedError": "고정 폴더를 불러오지 못했습니다.",
+  "pinnedEmpty": "자주 찾는 폴더를 고정해보세요 📌",
+  "popupModeTitle": "폴더 클릭 시 팝업(드로어) 모드",
+  "fixedModeTitle": "우측 패널 상시 고정 모드",
+  "foldersError": "폴더 목록을 불러오지 못했습니다"
+}

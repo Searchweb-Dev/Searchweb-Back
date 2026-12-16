@@ -2,7 +2,8 @@
 
 import { useUIStore } from '@/lib/store/uiStore';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { useCreateFolder } from '@/lib/api/folderApi';
 import { useAuthStore } from '@/lib/store/authStore';
 import { useQueryClient } from '@tanstack/react-query';
@@ -25,6 +26,10 @@ const ICONS = ['folder', 'work', 'school', 'star', 'rocket_launch'];
 export function CreateFolderDialog() {
   // 전역 UI 상태 (다이얼로그 열림/닫힘)
   const { createFolderDialogOpen, toggleCreateFolderDialog } = useUIStore();
+  // 결과 안내 토스트는 요청이 끝난 시점에 적용된 언어로 만든다(명세 4.2절)
+  const t = useTranslations('folder');
+  const tRef = useRef(t);
+  useEffect(() => { tRef.current = t; }, [t]);
 
   // 로컬 상태 관리 (입력 폼 데이터)
   const [folderName, setFolderName] = useState('');             // 폴더 이름
@@ -71,15 +76,15 @@ export function CreateFolderDialog() {
         // 실패 시 성공 표시 금지: 다이얼로그 유지 + 에러 토스트 (AC-01c/12a)
         onError: async (error) => {
           if (error instanceof ApiError) {
-            showToast('폴더 생성에 실패했습니다. 다시 시도해 주세요.', 'error');
+            showToast(tRef.current('createFailed'), 'error');
           } else {
             // 결과 불명확: 계정별 목록·pinned 재조회가 완료된 뒤 확인 요청 (AC-12b).
             setIsVerifying(true);
             try {
               await queryClient.invalidateQueries({ queryKey: ['folders'] }, { throwOnError: true });
-              showToast('생성 결과가 불명확합니다. 새로 불러온 목록을 확인한 뒤 다시 시도해 주세요.', 'error');
+              showToast(tRef.current('createUncertain'), 'error');
             } catch {
-              showToast('생성 결과와 목록을 확인하지 못했습니다. 연결 복구 후 다시 확인해 주세요.', 'error');
+              showToast(tRef.current('createUnverified'), 'error');
             } finally {
               setIsVerifying(false);
             }

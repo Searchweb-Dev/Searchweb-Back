@@ -20,8 +20,11 @@ import { useFlipLayout } from '@/lib/hooks/useFlipLayout';
 import { usePinnedScrollArea } from '@/lib/hooks/usePinnedScrollArea';
 import { pinnedAreaMaxHeight } from '@/lib/utils/pinnedScroll';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
+import { useTranslations } from 'next-intl';
 
 export default function MyLinksPage() {
+  const t = useTranslations('myLinks');
+  const tCommon = useTranslations('common');
   const { toggleRightPanel, toggleSaveLinkDialog, saveLinkDialogOpen, setPanelMode } = useUIStore();
   const persistedPanelMode = useStore(useUIStore, (s) => s.panelMode);
   const panelMode = persistedPanelMode ?? 'drawer';
@@ -563,13 +566,13 @@ export default function MyLinksPage() {
         <section className={cn(isPopupMode ? 'mb-5' : 'mb-10 sm:mb-5')} aria-label="Pinned folders">
           <h2 className="text-xs font-bold text-gray-800 dark:text-gray-100 ml-1 mb-2">Pinned</h2>
           {pinnedSectionState === 'loading' ? (
-            <div role="status" className="text-xs text-gray-500">고정 폴더를 불러오는 중...</div>
+            <div role="status" className="text-xs text-gray-500">{t('pinnedLoading')}</div>
           ) : pinnedSectionState === 'error' ? (
-            <div role="alert" className="text-xs text-rose-500">고정 폴더를 불러오지 못했습니다.
-              <button type="button" onClick={() => { refetchFolders(); refetchPinned(); }} className="ml-2 underline">다시 시도</button>
+            <div role="alert" className="text-xs text-rose-500">{t('pinnedError')}
+              <button type="button" onClick={() => { refetchFolders(); refetchPinned(); }} className="ml-2 underline">{tCommon('retry')}</button>
             </div>
           ) : pinnedFolders.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-gray-300 p-4 text-xs text-gray-500">자주 찾는 폴더를 고정해보세요 📌</div>
+            <div className="rounded-xl border border-dashed border-gray-300 p-4 text-xs text-gray-500">{t('pinnedEmpty')}</div>
           ) : (
             // Max two card rows; from the third row on the list scrolls inside this area only.
             // -m-1/p-1: ring/shadow room at the scroll edge without shifting the layout.
@@ -636,7 +639,7 @@ export default function MyLinksPage() {
                         ? "bg-white dark:bg-gray-700 text-purple-600 dark:text-purple-300 shadow-xs"
                         : "text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
                     )}
-                    title="폴더 클릭 시 팝업(드로어) 모드"
+                    title={t('popupModeTitle')}
                   >
                     <span className="material-symbols-outlined !text-[13px]">dock_to_left</span>
                     <span>Popup</span>
@@ -654,7 +657,7 @@ export default function MyLinksPage() {
                         ? "bg-white dark:bg-gray-700 text-purple-600 dark:text-purple-300 shadow-xs"
                         : "text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300"
                     )}
-                    title="우측 패널 상시 고정 모드"
+                    title={t('fixedModeTitle')}
                   >
                     <span className="material-symbols-outlined !text-[13px]">vertical_split</span>
                     <span>Fixed</span>
@@ -753,7 +756,7 @@ export default function MyLinksPage() {
               {error && (
                 <div className="col-span-full flex flex-col items-center justify-center py-8 text-rose-500">
                   <span className="material-symbols-outlined text-3xl mb-1">error_outline</span>
-                  <span className="text-xs font-medium">폴더 목록을 불러오지 못했습니다</span>
+                  <span className="text-xs font-medium">{t('foldersError')}</span>
                 </div>
               )}
 

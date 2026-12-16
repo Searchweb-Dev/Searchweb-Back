@@ -15,11 +15,15 @@ import { compareFolders } from '@/lib/utils/folderUtils';
 import { buildGoogleFaviconUrl, getUrlHostname, buildDirectFaviconUrl, isGoogleFaviconUrl } from '@/lib/utils/favicon';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
+import { useLocale, useTranslations } from 'next-intl';
+import type { AppLocale } from '@/i18n/config';
+import { formatInstantDateEn } from '@/i18n/format';
 
 /**
  * 날짜 문자열을 받아 현재 시간 기준 상대적인 시간(예: Just now, 5m ago)으로 변환합니다.
+ * - 7일 이상: en은 KST 기준 `Nov 21, 2026`(명세 2.5절 D-10), ko는 기존 브라우저 형식 그대로
  */
-function formatRelativeTime(dateString: string): string {
+export function formatRelativeTime(dateString: string, locale: AppLocale = 'ko'): string {
   const now = Date.now();
   const date = new Date(dateString).getTime();
   const diff = now - date;
@@ -31,6 +35,7 @@ function formatRelativeTime(dateString: string): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
+  if (locale === 'en') return formatInstantDateEn(dateString);
   return new Date(dateString).toLocaleDateString();
 }
 /**
@@ -80,6 +85,8 @@ function LinkItem({
   onOpenLink?: (bookmark: BookmarkResponse) => void;
 }) {
   // --- State Management | 상태 관리 ---
+  const t = useTranslations('linkPanel');
+  const locale = useLocale();
   const [isNoteEditing, setIsNoteEditing] = useState(false);                 // 메모 편집 모드 여부
   const [noteContent, setNoteContent] = useState(data.note ?? '');           // 메모 입력값
   const [isTitleEditing, setIsTitleEditing] = useState(false);               // 제목 편집 모드 여부
@@ -428,7 +435,7 @@ function LinkItem({
                     e.stopPropagation();
                     setIsFolderDropdownOpen(!isFolderDropdownOpen);
                   }}
-                  title="폴더 이동"
+                  title={t('moveFolder')}
                 >
                   <span className="material-symbols-outlined !text-[13px] scale-90 text-slate-400">folder</span>
                   <span>{folders?.find(f => f.memberFolderId === data.memberFolderId)?.folderName ?? 'Unordered'}</span>
@@ -529,7 +536,7 @@ function LinkItem({
       <div className="relative z-10 shrink-0 ml-4 flex items-center justify-end w-8" ref={dropdownRef}>
         {!isBulkEditMode && !(isNoteEditing || isTitleEditing) && (
           <span className={`text-[9.5px] text-gray-400 dark:text-gray-500 whitespace-nowrap transition-all duration-200 absolute right-0 pointer-events-none ${isDropdownOpen ? 'opacity-0' : 'group-hover:opacity-0 group-hover:-translate-x-1 group-hover:text-violet-500/80 dark:group-hover:text-violet-300/80'}`}>
-            {formatRelativeTime(data.createdAt)}
+            {formatRelativeTime(data.createdAt, locale)}
           </span>
         )}
         {/* More Actions Button | 더보기/편집취소 버튼 */}

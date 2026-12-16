@@ -1,5 +1,6 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { renderWithIntl as render } from '@/test/renderWithIntl';
 import { CreateFolderDialog } from './CreateFolderDialog';
 import { useToastStore } from '@/lib/store/toastStore';
 import { useUIStore } from '@/lib/store/uiStore';

@@ -1,5 +1,6 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { renderWithIntl as render } from '@/test/renderWithIntl';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PinAction } from './PinAction';
 import { ApiError } from '@/lib/api/fetchClient';

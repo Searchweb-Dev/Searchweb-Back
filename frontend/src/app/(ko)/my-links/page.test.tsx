@@ -1,5 +1,6 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { renderWithIntl as render } from '@/test/renderWithIntl';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MyLinksPage from './page';
 import { fetchClient, ApiError } from '@/lib/api/fetchClient';

@@ -10,6 +10,11 @@ import landing from './landing.json';
 import landingHeader from './landingHeader.json';
 import footer from './footer.json';
 import login from './login.json';
+import myLinks from './myLinks.json';
+import linkPanel from './linkPanel.json';
+import pin from './pin.json';
+import folder from './folder.json';
+import ui from './ui.json';
 
 export const enMessages = {
   common,
@@ -20,4 +25,9 @@ export const enMessages = {
   landingHeader,
   footer,
   login,
+  myLinks,
+  linkPanel,
+  pin,
+  folder,
+  ui,
 };

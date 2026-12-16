@@ -21,3 +21,26 @@ describe('언어 전환 버튼 (단위 ①·②)', () => {
     expect(enMessages.common.switchTo).toBe('한국어');
   });
 });
+
+describe('토스트 45자 이하 (단위 ③)', () => {
+  const toastMessages: Record<string, string> = {
+    'pin.saveFailed': enMessages.pin.saveFailed,
+    'pin.uncertainRechecked': enMessages.pin.uncertainRechecked,
+    'pin.recheckFailed': enMessages.pin.recheckFailed,
+    'pin.retryFailed': enMessages.pin.retryFailed,
+    'folder.createFailed': enMessages.folder.createFailed,
+    'folder.createUncertain': enMessages.folder.createUncertain,
+    'folder.createUnverified': enMessages.folder.createUnverified,
+  };
+
+  test.each(Object.entries(toastMessages))('%s', (_key, message) => {
+    expect(message.length).toBeLessThanOrEqual(45);
+  });
+});
+
+describe('작은 버튼 20자 이하 (단위 ③ — 내 링크 재시도)', () => {
+  test('common.retry = Try again', () => {
+    expect(enMessages.common.retry).toBe('Try again');
+    expect(enMessages.common.retry.length).toBeLessThanOrEqual(20);
+  });
+});
