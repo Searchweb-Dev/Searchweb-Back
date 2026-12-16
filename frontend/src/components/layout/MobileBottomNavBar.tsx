@@ -5,10 +5,14 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useUIStore } from '@/lib/store/uiStore';
 import { useAuthStore } from '@/lib/store/authStore';
 import { useEffect, useState } from 'react';
+import { useLocale } from 'next-intl';
+import { homePath, loginPath } from '@/i18n/config';
+import { getTargetLocale } from '@/i18n/localeStore';
 
 export function MobileBottomNavBar() {
   const pathname = usePathname();
   const router = useRouter();
+  const locale = useLocale();
   const { isAuthenticated } = useAuthStore();
   const { toggleSaveLinkDialog, saveLinkDialogOpen, toggleCreateFolderDialog } = useUIStore();
   const [mounted, setMounted] = useState(false);
@@ -94,7 +98,7 @@ export function MobileBottomNavBar() {
 
   const handleCreateFolder = () => {
     if (!isAuthenticated) {
-      router.push('/login');
+      router.push(loginPath(getTargetLocale()));
       return;
     }
     toggleCreateFolderDialog(true);
@@ -102,7 +106,7 @@ export function MobileBottomNavBar() {
 
   const handleSaveLink = () => {
     if (!isAuthenticated) {
-      router.push('/login');
+      router.push(loginPath(getTargetLocale()));
       return;
     }
     toggleSaveLinkDialog(true, clipboardUrl || undefined);
@@ -114,7 +118,7 @@ export function MobileBottomNavBar() {
       {/* Left: Navigation (Toggles dynamically between My Links and Home) */}
       {isMyLinks ? (
         <Link
-          href="/"
+          href={homePath(locale)}
           className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-full text-gray-700 dark:text-gray-200 hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition-colors select-none"
         >
           <span className="material-symbols-outlined !text-[19px] text-gray-500 dark:text-gray-400">home</span>

@@ -1,0 +1,27 @@
+/**
+ * 화면 문구 메시지 (설계 3.8절)
+ * - 한국어는 첫 번들에 포함, 영어는 별도 조각(import())으로 영어일 때만 받는다.
+ */
+import type { AppLocale } from '../config';
+import common from './ko/common.json';
+import layout from './ko/layout.json';
+import authCallback from './ko/authCallback.json';
+import meta from './ko/meta.json';
+
+export const koMessages = {
+  common,
+  meta,
+  authCallback,
+  layout,
+};
+
+export type Messages = typeof koMessages;
+
+/** 언어별 메시지 받기 (영어 조각은 한 번만 받고 모듈 캐시에 남는다) */
+export async function loadMessages(locale: AppLocale): Promise<Messages> {
+  if (locale === 'en') {
+    const mod = await import('./en');
+    return mod.enMessages;
+  }
+  return koMessages;
+}

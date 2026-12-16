@@ -9,6 +9,9 @@ import { cn } from '@/lib/utils';
 import { useAuthStore } from '@/lib/store/authStore';
 import { useIsAdmin } from '@/lib/auth/useIsAdmin';
 import { useRouter } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
+import { homePath, isLandingPath, loginPath } from '@/i18n/config';
+import { getTargetLocale } from '@/i18n/localeStore';
 
 // const PINNED_DOT_COLORS = ['bg-blue-500', 'bg-purple-500', 'bg-teal-500', 'bg-amber-500', 'bg-emerald-500'];
 
@@ -23,12 +26,15 @@ export function Sidebar({ onClose, className }: SidebarProps) {
   const logout = useAuthStore((s) => s.logout);
   const member = useAuthStore((s) => s.member);
   const isAdmin = useIsAdmin();
+  const t = useTranslations('layout');
+  const locale = useLocale();
   // const { data: folders } = useFolders(member?.memberId);
   // const setSelectedFolderId = useFolderStore((s) => s.setSelectedFolderId);
   // const pinnedFolders = folders?.slice(0, 5) ?? [];
 
+  const overviewHref = homePath(locale);
   const navItems = [
-    { name: 'Overview', href: '/', icon: 'visibility', activeClass: 'bg-primary/20 text-violet-300' },
+    { name: 'Overview', href: overviewHref, icon: 'visibility', activeClass: 'bg-primary/20 text-violet-300' },
     { name: 'My Links', href: '/my-links', icon: 'bookmark_border', activeClass: 'bg-primary/20 text-violet-300', iconClass: 'text-[18px]!', activeIconClass: 'icon-outlined' },
     { name: 'Dashboard', href: '/dashboard', icon: 'space_dashboard', activeClass: 'bg-primary/20 text-violet-300' },
     { name: 'Feedback', href: 'https://relink.featurebase.app/en', icon: 'edit_document', isExternal: true },
@@ -51,7 +57,7 @@ export function Sidebar({ onClose, className }: SidebarProps) {
             type="button" 
             onClick={onClose}
             className="tablet-lg:hidden p-1 text-gray-400 hover:text-white rounded-md hover:bg-white/10 transition-colors"
-            title="메뉴 닫기"
+            title={t('closeMenu')}
           >
             <span className="material-symbols-outlined text-[18px]!">menu_open</span>
           </button>
@@ -76,11 +82,11 @@ export function Sidebar({ onClose, className }: SidebarProps) {
                 await logout();
               } finally {
                 onClose?.();
-                router.push('/login');
+                router.push(loginPath(getTargetLocale()));
               }
             }}
             className="p-1 text-gray-400 hover:text-white hover:bg-white/10 rounded transition-colors"
-            title="로그아웃"
+            title={t('logout')}
           >
             <span className="material-symbols-outlined text-[16px]!">logout</span>
           </button>
@@ -110,7 +116,7 @@ export function Sidebar({ onClose, className }: SidebarProps) {
             );
           }
 
-          const isActive = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
+          const isActive = item.href === overviewHref ? isLandingPath(pathname) : pathname.startsWith(item.href);
           return (
             <Link
               key={item.href}

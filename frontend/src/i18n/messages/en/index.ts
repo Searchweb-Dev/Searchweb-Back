@@ -1,0 +1,15 @@
+/**
+ * 영어 메시지 묶음 (영어일 때만 받는 별도 조각)
+ * - 키 집합은 messages.check.ts 타입 단언이 한국어와 비교한다.
+ */
+import common from './common.json';
+import layout from './layout.json';
+import authCallback from './authCallback.json';
+import meta from './meta.json';
+
+export const enMessages = {
+  common,
+  meta,
+  authCallback,
+  layout,
+};

@@ -2,8 +2,11 @@
 
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
 import { useAuthStore } from '@/lib/store/authStore';
+import { loginPath } from '@/i18n/config';
+import { getTargetLocale } from '@/i18n/localeStore';
 
 type AuthAnalyticsEvent = 'login' | 'sign_up';
 
@@ -39,6 +42,7 @@ function readAuthAnalyticsParams(): { event: AuthAnalyticsEvent | null; method: 
  */
 export default function AuthCallbackPage() {
   const router = useRouter();
+  const t = useTranslations('authCallback');
   const initialize = useAuthStore((s) => s.initialize);
   const isInitializing = useAuthStore((s) => s.isInitializing);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -76,14 +80,15 @@ export default function AuthCallbackPage() {
       analyticsTracked.current = true;
     }
 
-    router.replace(isAuthenticated ? '/my-links' : '/login');
+    router.replace(isAuthenticated ? '/my-links' : loginPath(getTargetLocale()));
   }, [isInitializing, isAuthenticated, router]);
 
+  // 언어가 정해진 뒤에만 보이는 문구(AuthProvider가 언어 준비 전 차단) → 결정 언어로 표시
   return (
     <div className="flex min-h-screen items-center justify-center">
       <div className="flex flex-col items-center gap-3">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-        <p className="text-sm text-text-sub">로그인 처리 중...</p>
+        <p className="text-sm text-text-sub">{t('processing')}</p>
       </div>
     </div>
   );

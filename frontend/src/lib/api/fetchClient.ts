@@ -1,6 +1,8 @@
 import type { ApiResponse } from '@/lib/types/apiResponse';
 import { buildBackendUrl } from '@/lib/config/backend';
 import { useAuthStore } from '@/lib/store/authStore';
+import { loginPath } from '@/i18n/config';
+import { getTargetLocale } from '@/i18n/localeStore';
 
 const DEFAULT_API_ERROR_MESSAGE = '요청 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
 
@@ -106,7 +108,7 @@ export async function fetchClient<T>(
     // 갱신도 실패 → 상태 초기화 후 로그인 페이지로 강제 이동
     await useAuthStore.getState().logout();
     if (typeof window !== 'undefined') {
-      window.location.href = '/login';
+      window.location.href = loginPath(getTargetLocale());
     }
     throw new ApiError({
       status: 401,
