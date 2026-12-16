@@ -1,6 +1,8 @@
 const PUBLIC_EXACT_PATHS = new Set([
   "/",
   "/login",
+  "/en",
+  "/en/login",
   "/auth/callback",
 ]);
 

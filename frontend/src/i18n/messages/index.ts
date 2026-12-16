@@ -7,12 +7,20 @@ import common from './ko/common.json';
 import layout from './ko/layout.json';
 import authCallback from './ko/authCallback.json';
 import meta from './ko/meta.json';
+import landing from './ko/landing.json';
+import landingHeader from './ko/landingHeader.json';
+import footer from './ko/footer.json';
+import login from './ko/login.json';
 
 export const koMessages = {
   common,
   meta,
   authCallback,
   layout,
+  landing,
+  landingHeader,
+  footer,
+  login,
 };
 
 export type Messages = typeof koMessages;

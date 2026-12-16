@@ -6,10 +6,16 @@ import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/store/authStore";
 import { LandingHeader } from "@/components/layout/LandingHeader";
 import { PublicFooter } from "@/components/layout/PublicFooter";
+import { useLocale, useTranslations } from "next-intl";
+import { loginPath } from "@/i18n/config";
+import { rememberPublicLocale } from "@/i18n/localeStore";
+import { navigateTo } from "@/i18n/navigation";
 
 export function LandingPageClient() {
   const containerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const t = useTranslations("landing");
+  const locale = useLocale();
   const { isAuthenticated } = useAuthStore();
   const [showScrollTop, setShowScrollTop] = useState(false);
 
@@ -88,14 +94,16 @@ export function LandingPageClient() {
 
   const handleStartClick = (e: React.MouseEvent) => {
     e.preventDefault();
+    // 영어 공개 화면에서 앱·로그인으로 들어가면 화면 언어를 저장(설계 3.6절)
+    rememberPublicLocale(locale);
     if (isAuthenticated) {
       router.push("/my-links");
     } else {
       // 모바일/태블릿 크기(tablet-lg 중단점인 1400px 미만)일 때는 바로 구글 로그인 페이지로 이동
       if (typeof window !== "undefined" && window.innerWidth < 1400) {
-        window.location.href = buildBackendUrl('/oauth2/authorization/google');
+        navigateTo(buildBackendUrl('/oauth2/authorization/google'));
       } else {
-        router.push("/login");
+        router.push(loginPath(locale));
       }
     }
   };
@@ -121,22 +129,22 @@ export function LandingPageClient() {
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-violet-400 dark:bg-violet-500 opacity-75"></span>
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.5)]"></span>
                     </span>
-                    <span className="tracking-tight">지금 가장 스마트한 북마크, ReLink 베타서비스</span>
+                    <span className="tracking-tight">{t("badge")}</span>
                   </div>
                   <h1 className="text-text-main dark:text-white text-2xl sm:text-3xl font-black leading-[1.2] tracking-tight lg:text-4xl pt-2">
-                    흩어진 링크를 한곳에서,<br/>
-                    <span className="bg-[linear-gradient(135deg,#6d28d9_0%,#8b5cf6_50%,#a78bfa_100%)] bg-clip-text text-transparent">AI로 정리하고 다시 찾으세요</span>
+                    {t("titleLine1")}<br/>
+                    <span className="bg-[linear-gradient(135deg,#6d28d9_0%,#8b5cf6_50%,#a78bfa_100%)] bg-clip-text text-transparent">{t("titleLine2")}</span>
                   </h1>
                   <p className="text-text-sub dark:text-white/60 text-sm font-medium leading-relaxed tracking-tight max-w-lg opacity-80">
-                    업무 자료와 북마크를 폴더·태그로 정리하고,<br/>
-                    검색과 필터로 필요한 링크를 빠르게 다시 찾으세요.<br/>
-                    ReLink가 반복되는 링크 관리 시간을 줄여드립니다.
+                    {t("introLine1")}<br/>
+                    {t("introLine2")}<br/>
+                    {t("introLine3")}
                   </p>
                 </div>
                 
                 <div className="flex flex-col sm:flex-row gap-4 pt-0">
                   <a 
-                    href={isAuthenticated ? "/my-links" : "/login"}
+                    href={isAuthenticated ? "/my-links" : loginPath(locale)}
                     onClick={handleStartClick}
                     className="flex items-center justify-center gap-2 bg-[linear-gradient(135deg,#6d28d9_0%,#8b5cf6_50%,#a78bfa_100%)] hover:brightness-110 text-white text-sm font-bold h-11 px-6 rounded-lg transition-all shadow-lg shadow-violet-500/25 border-t border-white/20 whitespace-nowrap"
                   >
@@ -148,7 +156,7 @@ export function LandingPageClient() {
                         <path d="M12 5.38c1.62 0 3.06.56 4.21 1.66l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
                       </svg>
                     </div>
-                    계정으로 바로 시작하기
+                    {t("start")}
                   </a>
                 </div>
 
@@ -158,8 +166,8 @@ export function LandingPageClient() {
                       <span className="material-symbols-outlined text-[24px] transition-all duration-500 group-hover:text-primary dark:group-hover:text-violet-200 group-hover:scale-110 group-hover:drop-shadow-[0_0_12px_rgba(167,139,250,0.6)]">auto_awesome</span>
                     </div>
                     <div className="flex flex-col justify-center">
-                      <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5 transition-colors group-hover:text-primary dark:group-hover:text-violet-400">AI 자동 태깅</h4>
-                      <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">문서 내용 분석을 통한 지능형 자동 카테고리 분류</p>
+                      <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5 transition-colors group-hover:text-primary dark:group-hover:text-violet-400">{t("highlights.taggingTitle")}</h4>
+                      <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">{t("highlights.taggingDescription")}</p>
                     </div>
                   </div>
                   
@@ -168,8 +176,8 @@ export function LandingPageClient() {
                       <span className="material-symbols-outlined text-[24px] transition-all duration-500 group-hover:text-primary dark:group-hover:text-violet-200 group-hover:scale-110 group-hover:drop-shadow-[0_0_12px_rgba(167,139,250,0.6)]">folder_open</span>
                     </div>
                     <div className="flex flex-col justify-center">
-                      <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5 transition-colors group-hover:text-primary dark:group-hover:text-violet-400">스마트 폴더 추천</h4>
-                      <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">프로젝트 및 팀별 문서를 최적의 구조로 스마트하게 정리</p>
+                      <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5 transition-colors group-hover:text-primary dark:group-hover:text-violet-400">{t("highlights.folderTitle")}</h4>
+                      <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">{t("highlights.folderDescription")}</p>
                     </div>
                   </div>
                   
@@ -178,8 +186,8 @@ export function LandingPageClient() {
                       <span className="material-symbols-outlined text-[24px] transition-all duration-500 group-hover:text-primary dark:group-hover:text-violet-200 group-hover:scale-110 group-hover:drop-shadow-[0_0_12px_rgba(167,139,250,0.6)]">bolt</span>
                     </div>
                     <div className="flex flex-col justify-center">
-                      <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5 transition-colors group-hover:text-primary dark:group-hover:text-violet-400">초고속 검색</h4>
-                      <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">수만 개의 자료 속에서 원하는 정보를 찾아내는 0.1초 검색</p>
+                      <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5 transition-colors group-hover:text-primary dark:group-hover:text-violet-400">{t("highlights.searchTitle")}</h4>
+                      <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">{t("highlights.searchDescription")}</p>
                     </div>
                   </div>
                 </div>
@@ -271,8 +279,8 @@ export function LandingPageClient() {
                 <span className="material-symbols-outlined text-[24px]">auto_awesome</span>
               </div>
               <div className="flex flex-col justify-center">
-                <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5">AI 자동 태깅</h4>
-                <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">문서 내용 분석을 통한 지능형 자동 카테고리 분류</p>
+                <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5">{t("highlights.taggingTitle")}</h4>
+                <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">{t("highlights.taggingDescription")}</p>
               </div>
             </div>
             
@@ -281,8 +289,8 @@ export function LandingPageClient() {
                 <span className="material-symbols-outlined text-[24px]">folder_open</span>
               </div>
               <div className="flex flex-col justify-center">
-                <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5">스마트 폴더 추천</h4>
-                <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">프로젝트 및 팀별 문서를 최적의 구조로 스마트하게 정리</p>
+                <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5">{t("highlights.folderTitle")}</h4>
+                <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">{t("highlights.folderDescription")}</p>
               </div>
             </div>
             
@@ -291,8 +299,8 @@ export function LandingPageClient() {
                 <span className="material-symbols-outlined text-[24px]">bolt</span>
               </div>
               <div className="flex flex-col justify-center">
-                <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5">초고속 검색</h4>
-                <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">수만 개의 자료 속에서 원하는 정보를 찾아내는 0.1초 검색</p>
+                <h4 className="font-bold text-text-main dark:text-white text-[15px] tracking-tight mb-0.5">{t("highlights.searchTitle")}</h4>
+                <p className="text-sm font-medium tracking-tight text-text-sub dark:text-white/60 opacity-80">{t("highlights.searchDescription")}</p>
               </div>
             </div>
           </div>
@@ -301,35 +309,35 @@ export function LandingPageClient() {
         <section id="features" className="bg-background-dark dark:bg-white px-6 py-24 lg:px-20 relative z-10 border-y border-slate-800 dark:border-slate-200 min-h-screen flex items-center transition-colors duration-300">
           <div className="mx-auto max-w-6xl">
             <div className="mb-12 flex flex-col gap-4 md:text-center md:items-center">
-              <h2 className="text-3xl font-bold tracking-tight text-white dark:text-slate-900 sm:text-4xl">왜 ReLink인가요?</h2>
-              <p className="text-lg text-slate-400 dark:text-slate-600 max-w-2xl">단순한 북마크를 넘어선 지능형 지식 관리 시스템을 경험하세요.</p>
+              <h2 className="text-3xl font-bold tracking-tight text-white dark:text-slate-900 sm:text-4xl">{t("why.title")}</h2>
+              <p className="text-lg text-slate-400 dark:text-slate-600 max-w-2xl">{t("why.subtitle")}</p>
             </div>
             <div className="grid grid-cols-1 gap-8 md:grid-cols-3">
               <div className="group flex flex-col rounded-3xl border border-slate-800 dark:border-slate-200 bg-slate-800/40 dark:bg-white p-8 transition-all duration-500 hover:-translate-y-2 hover:border-violet-500/50 dark:hover:border-violet-300 hover:shadow-[0_20px_50px_-10px_rgba(0,0,0,0.5)] dark:hover:shadow-[0_20px_50px_-10px_rgba(139,92,246,0.15)] backdrop-blur-sm">
                 <div className="mb-6 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-500/10 dark:bg-violet-100 transition-all duration-500 group-hover:bg-violet-600/20 dark:group-hover:bg-violet-200 group-hover:scale-110 group-hover:rotate-3 group-hover:shadow-[0_0_30px_rgba(139,92,246,0.2)]">
                   <span className="material-symbols-outlined text-violet-400 dark:text-violet-600 group-hover:text-violet-300 dark:group-hover:text-violet-700 transition-all duration-500 group-hover:drop-shadow-[0_0_15px_rgba(167,139,250,0.6)] text-2xl">auto_awesome</span>
                 </div>
-                <h3 className="mb-3 text-xl font-bold text-white dark:text-slate-900">자동 분류</h3>
+                <h3 className="mb-3 text-xl font-bold text-white dark:text-slate-900">{t("why.sortingTitle")}</h3>
                 <p className="text-slate-400 dark:text-slate-600 leading-relaxed text-sm">
-                  AI가 콘텐츠를 분석하여 자동으로 태그를 생성하고 적절한 폴더에 정리합니다. 더 이상 수동으로 정리하지 마세요.
+                  {t("why.sortingDescription")}
                 </p>
               </div>
               <div className="group flex flex-col rounded-2xl border border-slate-800 dark:border-slate-200 bg-slate-800/40 dark:bg-white p-8 transition-all hover:-translate-y-1 hover:border-violet-500/30 dark:hover:border-violet-300 hover:shadow-2xl hover:shadow-black/20 dark:hover:shadow-violet-500/10">
                 <div className="mb-6 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-violet-500/10 dark:bg-violet-100 transition-all duration-300 group-hover:bg-violet-500/20 dark:group-hover:bg-violet-600/10 group-hover:shadow-[0_0_20px_rgba(139,92,246,0.15)]">
                   <span className="material-symbols-outlined text-violet-400 dark:text-violet-600 group-hover:text-violet-300 dark:group-hover:text-violet-600 transition-all duration-300 group-hover:scale-105 group-hover:drop-shadow-[0_0_12px_rgba(167,139,250,0.4)]">search</span>
                 </div>
-                <h3 className="mb-3 text-xl font-bold text-white dark:text-slate-900">스마트 검색</h3>
+                <h3 className="mb-3 text-xl font-bold text-white dark:text-slate-900">{t("why.searchTitle")}</h3>
                 <p className="text-slate-400 dark:text-slate-600 leading-relaxed text-sm">
-                  단어 하나만 기억나도 문맥을 파악하여 정확한 자료를 찾아줍니다. 자연어 검색으로 더 쉽고 빠르게 찾으세요.
+                  {t("why.searchDescription")}
                 </p>
               </div>
               <div className="group flex flex-col rounded-2xl border border-slate-800 dark:border-slate-200 bg-slate-800/40 dark:bg-white p-8 transition-all hover:-translate-y-1 hover:border-violet-500/30 dark:hover:border-violet-300 hover:shadow-2xl hover:shadow-black/20 dark:hover:shadow-violet-500/10">
                 <div className="mb-6 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-violet-500/10 dark:bg-violet-100 transition-all duration-300 group-hover:bg-violet-500/20 dark:group-hover:bg-violet-600/10 group-hover:shadow-[0_0_20px_rgba(139,92,246,0.15)]">
                   <span className="material-symbols-outlined text-violet-400 dark:text-violet-600 group-hover:text-violet-300 dark:group-hover:text-violet-600 transition-all duration-300 group-hover:scale-105 group-hover:drop-shadow-[0_0_12px_rgba(167,139,250,0.4)]">group</span>
                 </div>
-                <h3 className="mb-3 text-xl font-bold text-white dark:text-slate-900">유연한 링크 관리</h3>
+                <h3 className="mb-3 text-xl font-bold text-white dark:text-slate-900">{t("why.manageTitle")}</h3>
                 <p className="text-slate-400 dark:text-slate-600 leading-relaxed text-sm">
-                  폴더와 태그, 필터와 정렬을 조합하고 제목·설명을 편집해 나만의 방식으로 링크를 관리하세요.
+                  {t("why.manageDescription")}
                 </p>
               </div>
             </div>
@@ -452,7 +460,7 @@ export function LandingPageClient() {
         className={`fixed bottom-7 right-7 z-floating flex h-10 w-10 items-center justify-center rounded-full border border-white/[0.08] bg-[#050505]/92 text-white shadow-[0_14px_34px_rgba(0,0,0,0.42)] backdrop-blur-xl transition-all duration-500 hover:scale-105 hover:bg-[#000000]/96 hover:shadow-[0_18px_40px_rgba(0,0,0,0.52)] active:scale-95 ${
           showScrollTop ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-16 opacity-0"
         }`}
-        aria-label="맨 위로 가기"
+        aria-label={t("scrollTop")}
       >
         <span className="material-symbols-outlined text-[20px]">arrow_upward</span>
       </button>

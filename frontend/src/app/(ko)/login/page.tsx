@@ -7,8 +7,24 @@ import { motion } from "framer-motion";
 import { buildBackendUrl } from "@/lib/config/backend";
 import { LandingHeader } from "@/components/layout/LandingHeader";
 import { StarField } from "@/components/ui/StarField";
+import { useLocale, useTranslations } from "next-intl";
+import { rememberPublicLocale } from "@/i18n/localeStore";
+import { navigateTo } from "@/i18n/navigation";
 
 export default function LoginPage() {
+  const t = useTranslations("login");
+  const locale = useLocale();
+  // 영어 공개 화면에서 Google 로그인으로 들어가면 화면 언어를 저장(설계 3.6절)
+  const startGoogleLogin = () => {
+    rememberPublicLocale(locale);
+    navigateTo(buildBackendUrl('/oauth2/authorization/google'));
+  };
+  const terms = (linkClassName: string) =>
+    t.rich("terms", {
+      br: () => <br />,
+      terms: (chunks) => <a href="#" className={linkClassName}>{chunks}</a>,
+      privacy: (chunks) => <a href="#" className={linkClassName}>{chunks}</a>,
+    });
 
   return (
     <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden w-screen text-text-main font-sans selection:bg-primary/20 bg-background-light dark:bg-background-dark">
@@ -54,12 +70,12 @@ export default function LoginPage() {
                 BETA SERVICE
               </div>
               <h1 className="mb-6 text-2xl sm:text-3xl font-black leading-[1.3] tracking-tight text-text-main lg:text-4xl break-keep">
-                쌓여가는 링크,<br />
-                <span className="text-primary bg-clip-text text-transparent bg-gradient-to-r from-primary to-violet-400 whitespace-nowrap">AI가 당신의 시간을 찾아드립니다</span>
+                {t("titleLine1")}<br />
+                <span className={`text-primary bg-clip-text text-transparent bg-gradient-to-r from-primary to-violet-400 ${locale === "en" ? "whitespace-normal" : "whitespace-nowrap"}`}>{t("titleLine2")}</span>
               </h1>
               <p className="mx-auto max-w-sm text-sm font-light text-text-sub leading-relaxed">
-                정리는 AI에게 맡기고 본질에만 집중하세요. <br/>
-                단순한 저장을 넘어, AI가 스스로 이해하고 분류하는 지능형 저장소를 완성하세요.
+                {t("introLine1")}<br/>
+                {t("introLine2")}
               </p>
             </motion.div>
 
@@ -252,13 +268,13 @@ export default function LoginPage() {
                   </div>
                 </div>
                 <h3 className="mb-2 text-2xl font-bold text-text-main tracking-tight">Hello ReLink!</h3>
-                <p className="text-text-sub text-[13px] font-medium leading-relaxed">당신의 링크, 이제 AI와 함께<br/>스마트하게 관리하세요</p>
+                <p className="text-text-sub text-[13px] font-medium leading-relaxed">{t("greetingLine1")}<br/>{t("greetingLine2")}</p>
               </div>
 
               {/* Enhanced Google Sign In Button */}
               <button 
                 type="button" 
-                onClick={() => { window.location.href = buildBackendUrl('/oauth2/authorization/google'); }} 
+                onClick={startGoogleLogin} 
                 className="group relative mb-6 flex h-[42px] w-[260px] max-w-full mx-auto items-center justify-center gap-2 rounded-lg border border-white/20 bg-gradient-to-br from-primary via-violet-500 to-indigo-600 text-white shadow-[0_8px_16px_-6px_rgba(109,40,217,0.5)] transition-all hover:scale-[1.01] hover:brightness-110 active:scale-[0.99]"
               >
                 <div className="flex h-5 w-5 items-center justify-center rounded-full bg-white p-1 shadow-sm">
@@ -270,7 +286,7 @@ export default function LoginPage() {
                     <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"></path>
                   </svg>
                 </div>
-                <span className="text-[13px] font-bold tracking-tight">Google 계정으로 계속하기</span>
+                <span className="text-[13px] font-bold tracking-tight">{t("google")}</span>
                 
                 {/* Subtle Shine Effect */}
                 <div className="absolute inset-0 -z-10 bg-gradient-to-r from-transparent via-white/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
@@ -285,7 +301,7 @@ export default function LoginPage() {
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400 shadow-sm border border-indigo-100/50 dark:border-indigo-500/20">
                       <span className="material-symbols-outlined !text-base">auto_awesome</span>
                     </div>
-                    <span className="text-[10px] font-bold text-text-sub dark:text-slate-400 whitespace-nowrap">AI 자동 분류</span>
+                    <span className="text-[10px] font-bold text-text-sub dark:text-slate-400 whitespace-nowrap">{t("benefit.sorting")}</span>
                   </div>
 
                   {/* Sync Feature */}
@@ -293,7 +309,7 @@ export default function LoginPage() {
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400 shadow-sm border border-blue-100/50 dark:border-blue-500/20">
                       <span className="material-symbols-outlined !text-base">sync</span>
                     </div>
-                    <span className="text-[10px] font-bold text-text-sub dark:text-slate-400 whitespace-nowrap">자동 동기화</span>
+                    <span className="text-[10px] font-bold text-text-sub dark:text-slate-400 whitespace-nowrap">{t("benefit.sync")}</span>
                   </div>
 
                   {/* Search Feature */}
@@ -301,14 +317,13 @@ export default function LoginPage() {
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-50 text-purple-600 dark:bg-purple-500/10 dark:text-purple-400 shadow-sm border border-purple-100/50 dark:border-purple-500/20">
                       <span className="material-symbols-outlined !text-base">search</span>
                     </div>
-                    <span className="text-[10px] font-bold text-text-sub dark:text-slate-400 whitespace-nowrap">강력한 검색</span>
+                    <span className="text-[10px] font-bold text-text-sub dark:text-slate-400 whitespace-nowrap">{t("benefit.search")}</span>
                   </div>
                 </div>
               </div>
 
               <p className="mt-10 text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed">
-                로그인함으로써 ReLink의 <br />
-                <a href="#" className="underline hover:text-primary transition-colors font-medium">이용약관</a> 및 <a href="#" className="underline hover:text-primary transition-colors font-medium">개인정보처리방침</a>에 동의하게 됩니다.
+                {terms("underline hover:text-primary transition-colors font-medium")}
               </p>
             </div>
           </motion.div>
@@ -369,14 +384,14 @@ export default function LoginPage() {
                 </div>
                 <h3 className="mb-2 text-[26px] font-black text-text-main tracking-tight bg-clip-text">Hello ReLink!</h3>
                 <p className="text-text-sub text-[14px] font-medium leading-relaxed">
-                  당신의 링크, 이제 AI와 함께<br/>스마트하게 관리하세요
+                  {t("greetingLine1")}<br/>{t("greetingLine2")}
                 </p>
               </div>
 
               <div className="relative z-10">
                 <button 
                   type="button" 
-                  onClick={() => { window.location.href = buildBackendUrl('/oauth2/authorization/google'); }} 
+                  onClick={startGoogleLogin} 
                   className="group relative mb-6 flex h-[48px] w-full items-center justify-center gap-3 rounded-xl border border-white/20 bg-gradient-to-br from-primary via-violet-500 to-indigo-600 text-white shadow-[0_8px_20px_-6px_rgba(109,40,217,0.6)] transition-all hover:scale-[1.02] active:scale-[0.98]"
                 >
                   <div className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-white p-1 shadow-sm">
@@ -388,7 +403,7 @@ export default function LoginPage() {
                       <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"></path>
                     </svg>
                   </div>
-                  <span className="text-[14px] font-bold tracking-tight">Google 계정으로 계속하기</span>
+                  <span className="text-[14px] font-bold tracking-tight">{t("google")}</span>
                 </button>
               </div>
 
@@ -399,26 +414,25 @@ export default function LoginPage() {
                     <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300 shadow-sm border border-indigo-100/50 dark:border-indigo-500/30">
                       <span className="material-symbols-outlined text-[18px]">auto_awesome</span>
                     </div>
-                    <span className="text-[11px] font-bold text-text-sub dark:text-slate-300 whitespace-nowrap">AI 자동 분류</span>
+                    <span className="text-[11px] font-bold text-text-sub dark:text-slate-300 whitespace-nowrap">{t("benefit.sorting")}</span>
                   </div>
                   <div className="flex flex-col items-center gap-2">
                     <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/20 dark:text-blue-300 shadow-sm border border-blue-100/50 dark:border-blue-500/30">
                       <span className="material-symbols-outlined text-[18px]">sync</span>
                     </div>
-                    <span className="text-[11px] font-bold text-text-sub dark:text-slate-300 whitespace-nowrap">자동 동기화</span>
+                    <span className="text-[11px] font-bold text-text-sub dark:text-slate-300 whitespace-nowrap">{t("benefit.sync")}</span>
                   </div>
                   <div className="flex flex-col items-center gap-2">
                     <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-50 text-purple-600 dark:bg-purple-500/20 dark:text-purple-300 shadow-sm border border-purple-100/50 dark:border-purple-500/30">
                       <span className="material-symbols-outlined text-[18px]">search</span>
                     </div>
-                    <span className="text-[11px] font-bold text-text-sub dark:text-slate-300 whitespace-nowrap">강력한 검색</span>
+                    <span className="text-[11px] font-bold text-text-sub dark:text-slate-300 whitespace-nowrap">{t("benefit.search")}</span>
                   </div>
                 </div>
               </div>
 
               <p className="mt-8 text-[11px] text-slate-400 dark:text-slate-500 leading-relaxed relative z-10">
-                로그인함으로써 ReLink의 <br />
-                <a href="#" className="underline hover:text-primary dark:hover:text-violet-400 transition-colors font-medium">이용약관</a> 및 <a href="#" className="underline hover:text-primary dark:hover:text-violet-400 transition-colors font-medium">개인정보처리방침</a>에 동의하게 됩니다.
+                {terms("underline hover:text-primary dark:hover:text-violet-400 transition-colors font-medium")}
               </p>
             </div>
           </motion.div>

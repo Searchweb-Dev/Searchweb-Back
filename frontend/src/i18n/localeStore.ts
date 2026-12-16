@@ -57,8 +57,8 @@ export function setStoredLocale(locale: AppLocale) {
 }
 
 /** 공개 화면에서 로그인·앱으로 들어가는 버튼용: 영어 공개 화면에서만 en 저장(기획 P-01) */
-export function rememberPublicLocale() {
-  if (activeLocale === 'en') setStoredLocale('en');
+export function rememberPublicLocale(screenLocale: AppLocale) {
+  if (screenLocale === 'en') setStoredLocale('en');
 }
 
 /** 시험 전용 초기화 */

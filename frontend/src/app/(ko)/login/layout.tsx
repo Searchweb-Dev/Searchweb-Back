@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { createPageMetadata } from "@/lib/seo/metadata";
+import { SEO_COPY } from "@/i18n/seo";
 
 export const metadata: Metadata = createPageMetadata({
-  title: "로그인",
-  description: "ReLink에 로그인하고 AI 링크 관리 서비스를 시작하세요.",
+  title: SEO_COPY.ko.login.title,
+  description: SEO_COPY.ko.login.description,
   path: "/login",
   noIndex: true,
   follow: true,

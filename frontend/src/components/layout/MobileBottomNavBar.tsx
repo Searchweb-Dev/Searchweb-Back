@@ -7,7 +7,8 @@ import { useAuthStore } from '@/lib/store/authStore';
 import { useEffect, useState } from 'react';
 import { useLocale } from 'next-intl';
 import { homePath, loginPath } from '@/i18n/config';
-import { getTargetLocale } from '@/i18n/localeStore';
+import { getTargetLocale, rememberPublicLocale } from '@/i18n/localeStore';
+import { isPublicPath } from '@/lib/config/publicRoutes';
 
 export function MobileBottomNavBar() {
   const pathname = usePathname();
@@ -95,8 +96,13 @@ export function MobileBottomNavBar() {
   if (!mounted) return null;
 
   const isMyLinks = pathname === '/my-links';
+  // 영어 공개 화면(랜딩)의 하단 바 3칸은 앱 진입 저장 지점(설계 3.6절). 로그인 후 화면에서는 저장하지 않는다.
+  const rememberOnPublic = () => {
+    if (isPublicPath(pathname)) rememberPublicLocale(locale);
+  };
 
   const handleCreateFolder = () => {
+    rememberOnPublic();
     if (!isAuthenticated) {
       router.push(loginPath(getTargetLocale()));
       return;
@@ -105,6 +111,7 @@ export function MobileBottomNavBar() {
   };
 
   const handleSaveLink = () => {
+    rememberOnPublic();
     if (!isAuthenticated) {
       router.push(loginPath(getTargetLocale()));
       return;
@@ -127,6 +134,7 @@ export function MobileBottomNavBar() {
       ) : (
         <Link
           href="/my-links"
+          onClick={rememberOnPublic}
           className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-full text-gray-700 dark:text-gray-200 hover:bg-gray-50/80 dark:hover:bg-slate-800/40 transition-colors select-none"
         >
           <span className="material-symbols-outlined !text-[19px] text-gray-500 dark:text-gray-400">bookmark</span>

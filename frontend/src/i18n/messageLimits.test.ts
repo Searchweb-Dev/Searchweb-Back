@@ -1,0 +1,23 @@
+/**
+ * 영어 문구 상한 시험 (명세 3.1절, 설계 4.4절, AC-12a·12b)
+ * - 상한을 넘는 영어 문구를 넣으면 실패한다. 실제 폭 실측은 디자인 리뷰(11.4절).
+ */
+import { enMessages } from './messages/en';
+
+describe('로그인 화면 (단위 ②)', () => {
+  test('혜택 라벨 11자 이하, 고정 표기 AI sorting · Auto sync · Fast search', () => {
+    const { sorting, sync, search } = enMessages.login.benefit;
+    expect([sorting, sync, search]).toEqual(['AI sorting', 'Auto sync', 'Fast search']);
+    for (const label of [sorting, sync, search]) expect(label.length).toBeLessThanOrEqual(11);
+  });
+
+  test('제목 둘째 줄 22자 이하', () => {
+    expect(enMessages.login.titleLine2.length).toBeLessThanOrEqual(22);
+  });
+});
+
+describe('언어 전환 버튼 (단위 ①·②)', () => {
+  test('대상 언어 자기 표기 고정', () => {
+    expect(enMessages.common.switchTo).toBe('한국어');
+  });
+});

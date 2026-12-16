@@ -6,10 +6,18 @@ import common from './common.json';
 import layout from './layout.json';
 import authCallback from './authCallback.json';
 import meta from './meta.json';
+import landing from './landing.json';
+import landingHeader from './landingHeader.json';
+import footer from './footer.json';
+import login from './login.json';
 
 export const enMessages = {
   common,
   meta,
   authCallback,
   layout,
+  landing,
+  landingHeader,
+  footer,
+  login,
 };
