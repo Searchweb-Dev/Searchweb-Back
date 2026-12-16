@@ -4,6 +4,7 @@ import com.web.SearchWeb.config.common.ApiResponse;
 import com.web.SearchWeb.config.security.CurrentMemberId;
 import com.web.SearchWeb.linkanalysis.controller.dto.LinkAnalysisRequests;
 import com.web.SearchWeb.linkanalysis.controller.dto.LinkAnalysisResponses;
+import com.web.SearchWeb.linkanalysis.domain.LinkAnalysisLanguage;
 import com.web.SearchWeb.linkanalysis.domain.LinkAnalysisResult;
 import com.web.SearchWeb.linkanalysis.service.LinkAnalysisService;
 import jakarta.validation.Valid;
@@ -30,14 +31,14 @@ public class LinkAnalysisController {
 
     /**
      * 링크 분석 요청 처리
-     * - 인증 사용자 ID 추출 → 분석 서비스 호출 → 응답 DTO 변환
+     * - 인증 사용자 ID 추출 → 요청 언어 해석(없거나 모르는 값은 한국어) → 분석 서비스 호출 → 응답 DTO 변환
      */
     @PostMapping("/analyze")
     public ResponseEntity<ApiResponse<LinkAnalysisResponses.Result>> analyze(
             @CurrentMemberId Long memberId,
             @Valid @RequestBody LinkAnalysisRequests.Analyze request) {
 
-        LinkAnalysisResult result = linkAnalysisService.analyze(memberId, request.url);
+        LinkAnalysisResult result = linkAnalysisService.analyze(memberId, request.url, LinkAnalysisLanguage.from(request.language));
 
         LinkAnalysisResponses.Result response = toResponse(result);  // 도메인 → DTO 변환
         return ResponseEntity.ok(ApiResponse.success(response));
