@@ -15,6 +15,8 @@ import linkPanel from './linkPanel.json';
 import pin from './pin.json';
 import folder from './folder.json';
 import ui from './ui.json';
+import dashboard from './dashboard.json';
+import calendar from './calendar.json';
 
 export const enMessages = {
   common,
@@ -30,4 +32,6 @@ export const enMessages = {
   pin,
   folder,
   ui,
+  dashboard,
+  calendar,
 };

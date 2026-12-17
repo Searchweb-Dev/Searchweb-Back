@@ -34,8 +34,11 @@ function icuArguments(message: string): Set<string> {
   function parseText(untilClose: boolean) {
     while (i < message.length) {
       const c = message[i];
-      if (c === "'") {
-        const end = message.indexOf("'", i + 1);
+      if (c === "'" && message[i + 1] === "'") {
+        i += 2; // '' = 아포스트로피 글자
+      } else if (c === "'" && /[{}#|]/.test(message[i + 1] ?? '')) {
+        // ICU 규칙: 아포스트로피는 특수 문자({ } # |) 앞에서만 인용을 시작한다(그 밖은 글자 그대로, 예: Couldn't)
+        const end = message.indexOf("'", i + 2);
         i = end === -1 ? message.length : end + 1;
       } else if (c === '{') {
         i += 1;

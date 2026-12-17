@@ -44,3 +44,28 @@ describe('작은 버튼 20자 이하 (단위 ③ — 내 링크 재시도)', () 
     expect(enMessages.common.retry.length).toBeLessThanOrEqual(20);
   });
 });
+
+describe('대시보드 (단위 ④)', () => {
+  const c = enMessages.calendar;
+
+  test('작은 버튼 20자 이하, 고정 표기 Back to My Links · Clear search · Show all', () => {
+    expect([c.backToMyLinks, c.clearSearch, c.showAll]).toEqual(['Back to My Links', 'Clear search', 'Show all']);
+    for (const label of [c.backToMyLinks, c.clearSearch, c.showAll, c.retryMore, c.showLess, enMessages.common.retry]) {
+      expect(label.length).toBeLessThanOrEqual(20);
+    }
+  });
+
+  test('달력 배지·툴바 고정 Today · Month · Week', () => {
+    expect([c.today, c.view.month, c.view.week]).toEqual(['Today', 'Month', 'Week']);
+  });
+
+  test('주간 요약 라벨 16자 이하', () => {
+    const { total, average, busiest, activeDays } = c.weekSummary;
+    expect([total, average, busiest, activeDays]).toEqual(['Saved this week', 'Daily average', 'Busiest day', 'Active days']);
+    for (const label of [total, average, busiest, activeDays]) expect(label.length).toBeLessThanOrEqual(16);
+  });
+
+  test('폴더 칩 전체 표기', () => {
+    expect(c.allFolders).toBe('All');
+  });
+});

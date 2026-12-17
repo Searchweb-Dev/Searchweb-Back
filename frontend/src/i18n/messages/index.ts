@@ -16,6 +16,8 @@ import linkPanel from './ko/linkPanel.json';
 import pin from './ko/pin.json';
 import folder from './ko/folder.json';
 import ui from './ko/ui.json';
+import dashboard from './ko/dashboard.json';
+import calendar from './ko/calendar.json';
 
 export const koMessages = {
   common,
@@ -31,6 +33,8 @@ export const koMessages = {
   pin,
   folder,
   ui,
+  dashboard,
+  calendar,
 };
 
 export type Messages = typeof koMessages;

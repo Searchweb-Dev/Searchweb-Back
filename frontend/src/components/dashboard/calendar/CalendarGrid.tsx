@@ -8,13 +8,15 @@ import {
   compareKeys,
   type DateKey,
   eachDay,
-  koreanDate,
   monthGrid,
   parseDateKey,
-  WEEKDAY_LABELS,
+  WEEKDAY_NAMES,
 } from '@/lib/calendar/kstDate';
 import { inRange, isFuture, type Period } from '@/lib/calendar/period';
 import type { WeekSummaryResult } from '@/lib/calendar/weekSummary';
+import { formatDateKey, formatNumber, weekdayLabels, weekdayName } from '@/i18n/format';
+import type { AppLocale } from '@/i18n/config';
+import { type CalendarI18n, koCalendarI18n, useCalendarI18n } from './calendarI18n';
 import { FOCUS_RING, TEXT_MUTED } from './ui';
 
 /** 칸 폭 기준 대표 아이콘 개수 (설계 4.7절: 96 이상 4개, 76 이상 3개, 미만 1개, 안쪽 520 미만은 1개). */
@@ -27,9 +29,9 @@ export function iconSlots(cellWidth: number, innerWidth: number): number {
 
 export type SummaryStatus = 'loading' | 'error' | 'forbidden' | 'ok';
 
-export function formatCount(n: number, narrow: boolean): string {
+export function formatCount(n: number, narrow: boolean, locale: AppLocale = 'ko'): string {
   if (narrow && n > 999) return '999+';
-  return n.toLocaleString('ko-KR');
+  return formatNumber(n, locale);
 }
 
 const FAINT = 'text-[#6b6b74] dark:text-[#8b9ab0]';
@@ -98,25 +100,41 @@ interface CellProps {
 
 export function dayAccessibleName(
   date: DateKey, range: CalendarRange, day: CalendarDay | undefined, status: SummaryStatus,
-  selected: boolean, hasQuery: boolean,
+  selected: boolean, hasQuery: boolean, i18n: CalendarI18n = koCalendarI18n(),
 ): string {
-  const parts = [koreanDate(date)];
+  const { t, locale } = i18n;
+  const parts = [formatDateKey(date, 'long', locale)];
   if (!inRange(date, range)) {
-    parts.push('선택할 수 없음');
+    parts.push(t('cell.unavailable'));
     return parts.join(', ');
   }
-  if (isFuture(date, range)) parts.push(`${hasQuery ? '검색 결과 ' : ''}0건`);
-  else if (status === 'loading') parts.push('개수 조회 중');
-  else if (status === 'error') parts.push('개수 확인 실패');
-  else if (status === 'forbidden') parts.push('개수 표시 안 함');
-  else if (day) parts.push(`${hasQuery ? '검색 결과 ' : ''}${day.count.toLocaleString('ko-KR')}건`);
-  if (date === range.today) parts.push('오늘');
-  if (selected) parts.push('선택됨');
+  const countText = (count: number) => (hasQuery ? t('cell.searchCount', { count }) : t('cell.count', { count }));
+  if (isFuture(date, range)) parts.push(countText(0));
+  else if (status === 'loading') parts.push(t('cell.loading'));
+  else if (status === 'error') parts.push(t('cell.error'));
+  else if (status === 'forbidden') parts.push(t('cell.forbidden'));
+  else if (day) parts.push(countText(day.count));
+  if (date === range.today) parts.push(t('cell.today'));
+  if (selected) parts.push(t('cell.selected'));
   return parts.join(', ');
 }
 
+/**
+ * 영어 Today 배지 대체 경계(D-16, 설계 3.9절): 칸 안쪽(날짜 줄) 폭이 이 값보다 좁으면 배지를 숨기고
+ * 좁은 배치와 같은 날짜 밑줄 강조를 쓴다. 값은 Inter 실측(2026-12-17): 날짜 2자리 13px 굵게 16.8 + 간격 4 + `Today` 배지 44.0 = 64.8 → 65.
+ * (넓은 배치 14px 날짜는 66.1이지만 넓은 배치는 칸 안쪽이 이보다 훨씬 넓어 경계에 닿지 않는다.)
+ */
+export const TODAY_BADGE_MIN_PX = 65;
+// Tailwind는 소스의 글자 그대로를 읽으므로 경계값(TODAY_BADGE_MIN_PX)을 클래스에 직접 적는다(값을 바꾸면 세 곳 함께)
+const EN_TODAY_ROW = '@container';
+const EN_TODAY_BADGE = 'hidden @min-[65px]:inline';
+const EN_TODAY_DATE = '@max-[65px]:text-violet-700 @max-[65px]:underline @max-[65px]:underline-offset-2 dark:@max-[65px]:text-violet-300';
+
 function DayCell(props: CellProps & { hasQuery: boolean }) {
   const { date, range, day, status, selected, focusable, slots, narrow, wide, onSelect, onKeyNav, hasQuery } = props;
+  const i18n = useCalendarI18n();
+  const { t, locale } = i18n;
+  const en = locale === 'en';
   const enabled = inRange(date, range);
   const future = isFuture(date, range);
   const isToday = date === range.today;
@@ -138,7 +156,7 @@ function DayCell(props: CellProps & { hasQuery: boolean }) {
       countNode = (
         <span data-testid="count" className={cn('font-extrabold tabular-nums text-text-main',
           narrow ? 'text-[11px] leading-[14px]' : wide ? 'text-[16px] leading-5' : 'text-[15px] leading-[19px]')}>
-          {formatCount(day.count, narrow)}
+          {formatCount(day.count, narrow, locale)}
         </span>
       );
     }
@@ -149,14 +167,16 @@ function DayCell(props: CellProps & { hasQuery: boolean }) {
   const dateNode = (
     <span className={cn('font-bold tabular-nums', wide ? 'text-[14px] leading-[14px]' : 'text-[13px] leading-[13px]',
       !enabled || future ? FAINT : 'text-text-main',
-      narrow && isToday && 'text-violet-700 underline underline-offset-2 dark:text-violet-300')}>{d}</span>
+      narrow && isToday && 'text-violet-700 underline underline-offset-2 dark:text-violet-300',
+      // D-16: 영어는 칸 안쪽이 날짜 + Today보다 좁으면 배지 대신 좁은 배치와 같은 밑줄 강조
+      en && !narrow && isToday && EN_TODAY_DATE)}>{d}</span>
   );
   return (
     <button
       type="button"
       role="gridcell"
       data-date={date}
-      aria-label={dayAccessibleName(date, range, day, status, selected, hasQuery)}
+      aria-label={dayAccessibleName(date, range, day, status, selected, hasQuery, i18n)}
       aria-selected={selected}
       aria-disabled={!enabled}
       data-sel-empty={selEmpty || undefined}
@@ -191,10 +211,10 @@ function DayCell(props: CellProps & { hasQuery: boolean }) {
         </>
       ) : (
         <>
-          <span className="flex w-full items-start justify-between gap-1">
+          <span className={cn('flex w-full items-start justify-between gap-1', en && EN_TODAY_ROW)}>
             {dateNode}
             {isToday && (
-              <span aria-hidden="true" className="rounded-full border border-violet-700 px-1.5 text-[10px] font-bold leading-[15px] text-violet-700 dark:border-violet-300 dark:text-violet-300">오늘</span>
+              <span aria-hidden="true" className={cn('rounded-full border border-violet-700 px-1.5 text-[10px] font-bold leading-[15px] text-violet-700 dark:border-violet-300 dark:text-violet-300', en && EN_TODAY_BADGE)}>{t('today')}</span>
             )}
           </span>
           {/* R03: 개수(정확한 수)는 항상 칸 안에 두고, 자리가 모자라면 아이콘 묶음이 잘린다 */}
@@ -265,10 +285,11 @@ export function CalendarGrid({ period, range, days, status, selectedDate, slots,
 
   // 월간은 항상 6행 42칸이 남은 높이를 채운다(인계서 §1.3). 주간은 내용 높이.
   const month = period.view === 'month';
+  const { t, locale } = useCalendarI18n();
   return (
     <div
       role="grid"
-      aria-label="저장 링크 달력"
+      aria-label={t('gridLabel')}
       className={cn(
         'grid h-full grid-cols-7',
         narrow ? 'gap-[3px]' : wide ? 'gap-2' : 'gap-1.5',
@@ -276,7 +297,7 @@ export function CalendarGrid({ period, range, days, status, selectedDate, slots,
         !month && 'grid-rows-[auto_112px]',
       )}
     >
-      {WEEKDAY_LABELS.map((w, i) => (
+      {weekdayLabels(locale).map((w, i) => (
         <div key={w} role="columnheader" className={cn('py-1 text-center text-[11px] font-semibold leading-4', i >= 5 ? 'text-text-sub' : 'text-[#63636b] dark:text-text-sub')}>{w}</div>
       ))}
       {cells.map((c) =>
@@ -308,12 +329,13 @@ const SUMMARY_GRID = 'mt-[2px] grid grid-cols-2 gap-2 @min-[932px]/dash:grid-col
 const SUMMARY_CARD = 'rounded-lg border border-gray-200 bg-white dark:border-white/8 dark:bg-card-dark';
 
 export function WeekSummaryView({ result }: { result: WeekSummaryResult | null }) {
+  const { t, locale } = useCalendarI18n();
   if (!result) return null;
   if (result.kind === 'notYet') {
     return (
       <div data-testid="week-summary-not-yet" aria-live="polite"
         className={cn(SUMMARY_CARD, 'mt-[2px] px-4 py-7 text-center text-[13px] leading-[18px] text-text-sub dark:text-[#a5b1c2]')}>
-        아직 지나지 않은 주입니다
+        {t('weekSummary.notYet')}
       </div>
     );
   }
@@ -325,18 +347,23 @@ export function WeekSummaryView({ result }: { result: WeekSummaryResult | null }
     );
   }
   // 이름 · 아이콘 · 값 · 단위 (인계서 §3.3). 값 20/800, 단위 12/600 muted, 글자형 값 15/800.
-  const items: { label: string; icon: string; value: string; unit?: string; text?: boolean }[] = [
-    { label: '주간 총 저장', icon: 'bookmark', value: result.total.toLocaleString('ko-KR'), unit: '건' },
-    { label: '일평균', icon: 'avg_pace', value: result.average, unit: '건' },
+  // D-11·디자인 R-02: 영어도 값 칸에는 숫자만, 단위 칸에만 메시지(복수형). 요일 이름은 언어별(en 3글자 약어).
+  const busiest = t('weekSummary.busiest');
+  const items: { key: string; label: string; icon: string; value: string; unit?: string; text?: boolean }[] = [
+    { key: 'total', label: t('weekSummary.total'), icon: 'bookmark', value: formatNumber(result.total, locale), unit: t('weekSummary.linkUnit', { count: result.total }) },
+    { key: 'average', label: t('weekSummary.average'), icon: 'avg_pace', value: result.average, unit: t('weekSummary.averageUnit') },
     result.topCount > 0
-      ? { label: '최다 저장 요일', icon: 'local_fire_department', value: `${result.topWeekday} · ${result.topCount.toLocaleString('ko-KR')}건`, text: true }
-      : { label: '최다 저장 요일', icon: 'local_fire_department', value: '—', text: true },
-    { label: '저장한 요일 수', icon: 'event_available', value: `${result.activeDays} / ${result.denominator}`, unit: '일' },
+      ? {
+        key: 'busiest', label: busiest, icon: 'local_fire_department', text: true,
+        value: t('weekSummary.busiestValue', { weekday: weekdayName(WEEKDAY_NAMES.indexOf(result.topWeekday as typeof WEEKDAY_NAMES[number]), locale), count: result.topCount }),
+      }
+      : { key: 'busiest', label: busiest, icon: 'local_fire_department', value: '—', text: true },
+    { key: 'active', label: t('weekSummary.activeDays'), icon: 'event_available', value: `${result.activeDays} / ${result.denominator}`, unit: t('weekSummary.dayUnit', { count: result.denominator }) },
   ];
   return (
     <dl data-testid="week-summary" className={SUMMARY_GRID}>
       {items.map((it) => (
-        <div key={it.label} className={cn(SUMMARY_CARD, 'flex flex-col gap-1.5 px-3.5 py-3')}>
+        <div key={it.key} className={cn(SUMMARY_CARD, 'flex flex-col gap-1.5 px-3.5 py-3')}>
           <dt className={cn('flex items-center gap-[5px] text-[11.5px] font-semibold leading-4', TEXT_MUTED)}>
             <span aria-hidden="true" className="material-symbols-outlined text-[15px]! text-violet-700 dark:text-violet-300">{it.icon}</span>
             {it.label}

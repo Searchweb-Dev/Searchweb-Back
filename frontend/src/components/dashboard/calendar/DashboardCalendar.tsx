@@ -16,11 +16,15 @@ import {
 import { useRecordBookmarkView } from '@/lib/api/bookmarkApi';
 import { useCalendarSession } from '@/lib/calendar/session';
 import type { CalendarDay, CalendarRange } from '@/lib/types/calendar';
-import { type DateKey, koreanDate, koreanMonth, makeDateKey, nextKstMidnightMs, parseDateKey, weekTitle } from '@/lib/calendar/kstDate';
+import { type DateKey, makeDateKey, nextKstMidnightMs, parseDateKey } from '@/lib/calendar/kstDate';
 import { adjacentPeriod, isSelectableMonth, requestWindow } from '@/lib/calendar/period';
 import { calendarReducer, type CalendarState, initialState } from '@/lib/calendar/state';
 import { computeWeekSummary } from '@/lib/calendar/weekSummary';
 import { computeSearchSummary, displayQuery } from '@/lib/calendar/searchSummary';
+import { formatDateKey, formatWeekTitle } from '@/i18n/format';
+import { HelpTip } from '@/components/ui/HelpTip';
+import { useTranslations } from 'next-intl';
+import { type CalendarI18n, koCalendarI18n, useCalendarI18n } from './calendarI18n';
 import { CalendarGrid, iconSlots, type SummaryStatus, WeekSummaryView } from './CalendarGrid';
 import { type AreaStatus, DayListBody, DayListHeader, FolderChips } from './DayList';
 import { FOCUS_RING, Notice, SMALL_BUTTON, TEXT_FAINT, TEXT_MUTED, TEXT_SUB } from './ui';
@@ -81,8 +85,7 @@ function useElementWidth<T extends HTMLElement>() {
 function LiveRegion({ message }: { message: string }) {
   return <div role="status" aria-live="polite" className="sr-only" data-testid="live">{message}</div>;
 }
-/** 화면 권한 안내와 같은 문구(새 문구 아님) */
-const FORBIDDEN_TEXT = '이 정보를 볼 권한이 없습니다';
+// 화면 권한 안내와 같은 문구(새 문구 아님)는 calendar.forbidden 메시지를 함께 쓴다
 // 조작 줄 공통 모양(정상 화면과 range 상태가 같은 외형을 쓰도록 공유, Q03)
 const ICON_BTN = cn('inline-flex h-9 w-9 items-center justify-center rounded-md border border-gray-200 bg-white text-text-main hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-white dark:border-white/8 dark:bg-card-dark dark:hover:bg-white/5', FOCUS_RING);
 const TODAY_BTN = cn('inline-flex h-9 items-center gap-1 rounded-md border border-gray-200 bg-white px-2.5 text-[12px] font-semibold leading-4 text-text-main hover:bg-zinc-100 dark:border-white/8 dark:bg-card-dark dark:hover:bg-white/5', FOCUS_RING);
@@ -90,6 +93,7 @@ const VIEW_GROUP = 'flex rounded-lg border border-gray-200 bg-gray-100 p-0.5 dar
 
 export function DashboardCalendar() {
   useSessionWatcher();
+  const tDash = useTranslations('dashboard');
   const member = useAuthStore((s) => s.member);
   const blocked = useCalendarSession((s) => s.blocked);
   const rangeQuery = useCalendarRange(member != null);
@@ -109,7 +113,7 @@ export function DashboardCalendar() {
   }, [today, refetch]);
 
   if (blocked || has401) {
-    return <div data-testid="auth-blocked" className="p-6 text-[13px] text-slate-500">로그인 화면으로 이동합니다…</div>;
+    return <div data-testid="auth-blocked" className="p-6 text-[13px] text-slate-500">{tDash('redirecting')}</div>;
   }
 
   const rangeOk = rangeQuery.data && !rangeQuery.isError;
@@ -118,11 +122,11 @@ export function DashboardCalendar() {
   return (
     <section className="mx-auto flex w-full max-w-[1472px] flex-col gap-3 px-4 pb-[104px] pt-4 min-[1400px]:pb-6 @min-[932px]/dash:h-full">
       <h1 className="sr-only">Dashboard</h1>
-      <div role="tablist" aria-label="대시보드" className="flex border-b border-gray-200 dark:border-white/8">
+      <div role="tablist" aria-label={tDash('tabsLabel')} className="flex border-b border-gray-200 dark:border-white/8">
         <button type="button" role="tab" aria-selected="true"
           className={cn('-mb-px inline-flex items-center gap-1.5 border-b-2 border-violet-600 px-2.5 pb-2 pt-1.5 text-[13px] font-semibold leading-4 text-text-main', FOCUS_RING)}>
           <span aria-hidden="true" className="material-symbols-outlined text-[16px]!">calendar_month</span>
-          달력
+          {tDash('tab')}
         </button>
       </div>
       {rangeOk ? (
@@ -144,23 +148,22 @@ export function DashboardCalendar() {
  * 좁음(안쪽 폭 < 520)은 안내를 항상 다음 줄·들여쓰기 26, 그 밖은 오른쪽 끝(모자라면 자연 줄바꿈).
  */
 function SearchSummaryLine({ query, view, total, dayCount, narrow }: { query: string; view: 'month' | 'week'; total: number; dayCount: number; narrow: boolean }) {
+  const { t } = useCalendarI18n();
   const q = displayQuery(query);
+  const strong = (chunks: React.ReactNode) => <strong className="font-extrabold tabular-nums text-violet-700 dark:text-violet-300">{chunks}</strong>;
   return (
     <div data-testid="search-summary" data-narrow={narrow || undefined}
       className="flex flex-wrap items-center gap-x-2 gap-y-0 rounded-md bg-violet-50 px-3 py-2 text-[13px] leading-[18px] text-text-main dark:bg-violet-600/[0.18]">
       <span aria-hidden="true" className="material-symbols-outlined text-[18px]! leading-[18px]! text-violet-700 dark:text-violet-300">manage_search</span>
       {view === 'week' ? (
-        <span className="min-w-0 break-words">{q} 검색 중 · 아래 주간 요약도 검색 결과만 셉니다</span>
+        <span className="min-w-0 break-words">{t('searchWeek', { query: q })}</span>
       ) : (
         <>
           <span className="min-w-0 break-words">
-            {q} 이 달{' '}
-            <strong className="font-extrabold tabular-nums text-violet-700 dark:text-violet-300">{total.toLocaleString('ko-KR')}건</strong>
-            {' · '}
-            <strong className="font-extrabold tabular-nums text-violet-700 dark:text-violet-300">{dayCount.toLocaleString('ko-KR')}일</strong>
+            {t.rich('searchMonth', { query: q, total, days: dayCount, num: strong })}
           </span>
           <span data-testid="search-summary-hint" className={cn('text-[12px] leading-4', narrow ? 'basis-full pl-[26px]' : 'ml-auto', TEXT_SUB)}>
-            숫자가 있는 날짜를 누르면 그 날짜의 결과를 봅니다
+            {t('searchHint')}
           </span>
         </>
       )}
@@ -170,49 +173,51 @@ function SearchSummaryLine({ query, view, total, dayCount, narrow }: { query: st
 
 function RangeState({ status, onRetry, retrying }: { status: 'loading' | 'error' | 'forbidden'; onRetry: () => void; retrying: boolean }) {
   const router = useRouter();
+  const { t } = useCalendarI18n();
+  const tCommon = useTranslations('common');
   return (
     <div className="space-y-3">
       {/* Q02: range 403 도 같은 단일 조정자가 권한 문구를 1회 알린다(오류는 Notice role=alert 이 담당) */}
-      <LiveRegion message={status === 'forbidden' ? FORBIDDEN_TEXT : ''} />
+      <LiveRegion message={status === 'forbidden' ? t('forbidden') : ''} />
       {/* Q03(작업88 계약): 정상 조작 줄의 아이콘·자리·모양을 재사용하고 전부 비활성. 유효 범위가 없으므로 제목(연월)은 비우고
           검색창·날짜·목록·칩 등 종속 데이터는 표시하지 않는다(가짜 연월·보호 검색값 복원 금지). */}
-      <div role="toolbar" aria-label="달력 이동" data-testid="range-toolbar" className="flex flex-wrap items-center gap-2">
-        <button type="button" aria-label="이전 기간" disabled className={ICON_BTN}>
+      <div role="toolbar" aria-label={t('toolbarLabel')} data-testid="range-toolbar" className="flex flex-wrap items-center gap-2">
+        <button type="button" aria-label={t('prevPeriod')} disabled className={ICON_BTN}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]!">chevron_left</span>
         </button>
-        <button type="button" aria-label="달 선택" disabled data-testid="range-month-slot"
+        <button type="button" aria-label={t('chooseMonth')} disabled data-testid="range-month-slot"
           className="inline-flex h-9 min-w-[168px] items-center justify-end rounded-[9px] border border-transparent pl-2.5 pr-1.5 text-text-main disabled:cursor-not-allowed disabled:opacity-35">
           <span aria-hidden="true" className="material-symbols-outlined text-[20px]! text-text-sub">expand_more</span>
         </button>
-        <button type="button" aria-label="다음 기간" disabled className={ICON_BTN}>
+        <button type="button" aria-label={t('nextPeriod')} disabled className={ICON_BTN}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]!">chevron_right</span>
         </button>
         <button type="button" disabled className={cn(TODAY_BTN, 'disabled:cursor-not-allowed disabled:opacity-35')}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]!">today</span>
-          오늘
+          {t('today')}
         </button>
-        <div role="group" aria-label="보기" className={cn(VIEW_GROUP, 'opacity-35')}>
+        <div role="group" aria-label={t('viewLabel')} className={cn(VIEW_GROUP, 'opacity-35')}>
           {(['month', 'week'] as const).map((v) => (
             <button key={v} type="button" disabled aria-pressed={false}
               className="inline-flex h-8 cursor-not-allowed items-center gap-1 rounded-[9px] px-3 text-[12px] font-semibold leading-4 text-text-sub">
-              {v === 'month' ? '월간' : '주간'}
+              {t(`view.${v}`)}
             </button>
           ))}
         </div>
       </div>
       {status === 'loading' && (
-        <Notice tone="info" icon="progress_activity" testId="range-loading">날짜별 개수를 불러오는 중…</Notice>
+        <Notice tone="info" icon="progress_activity" testId="range-loading">{t('countsLoading')}</Notice>
       )}
       {status === 'error' && (
         <Notice tone="error" testId="range-error"
-          action={<button type="button" onClick={onRetry} disabled={retrying} className={SMALL_BUTTON}>다시 시도</button>}>
-          달력 정보를 불러오지 못했습니다.
+          action={<button type="button" onClick={onRetry} disabled={retrying} className={SMALL_BUTTON}>{tCommon('retry')}</button>}>
+          {t('rangeError')}
         </Notice>
       )}
       {status === 'forbidden' && (
         <Notice tone="forbidden" testId="range-forbidden"
-          action={<button type="button" onClick={() => router.push('/my-links')} className={SMALL_BUTTON}>내 링크로 돌아가기</button>}>
-          이 정보를 볼 권한이 없습니다
+          action={<button type="button" onClick={() => router.push('/my-links')} className={SMALL_BUTTON}>{t('backToMyLinks')}</button>}>
+          {t('forbidden')}
         </Notice>
       )}
     </div>
@@ -220,12 +225,12 @@ function RangeState({ status, onRetry, retrying }: { status: 'loading' | 'error'
 }
 
 /** 달 칸 낭독 이름 (인계서 §3.4): "2026년 11월, 이번 달" / "…, 미래라 선택 불가" / "…, 서비스 시작 전이라 선택 불가". */
-export function monthCellName(key: DateKey, range: CalendarRange): string {
-  const { y, m } = parseDateKey(key);
-  const parts = [`${y}년 ${m}월`];
-  if (key.slice(0, 7) === range.today.slice(0, 7)) parts.push('이번 달');
+export function monthCellName(key: DateKey, range: CalendarRange, i18n: CalendarI18n = koCalendarI18n()): string {
+  const { t, locale } = i18n;
+  const parts = [formatDateKey(key, 'month', locale)];
+  if (key.slice(0, 7) === range.today.slice(0, 7)) parts.push(t('thisMonth'));
   if (!isSelectableMonth(key, range)) {
-    parts.push(key.slice(0, 7) < range.minDate.slice(0, 7) ? '서비스 시작 전이라 선택 불가' : '미래라 선택 불가');
+    parts.push(key.slice(0, 7) < range.minDate.slice(0, 7) ? t('beforeService') : t('futureMonth'));
   }
   return parts.join(', ');
 }
@@ -233,6 +238,8 @@ export function monthCellName(key: DateKey, range: CalendarRange): string {
 function MonthPicker({ range, current, title, onChoose, narrow, wide }: {
   range: CalendarRange; current: DateKey; title: string; onChoose: (month: DateKey) => void; narrow: boolean; wide: boolean;
 }) {
+  const i18n = useCalendarI18n();
+  const { t, locale } = i18n;
   const [open, setOpen] = useState(false);
   const cur = parseDateKey(current);
   // 초점 위치 = 절대 달 번호(연*12 + 월-1). 연도 표시는 초점 달에서 계산.
@@ -339,17 +346,17 @@ function MonthPicker({ range, current, title, onChoose, narrow, wide }: {
   const body = (
     <>
       <div className="mb-2 flex h-8 items-center justify-between">
-        <button type="button" aria-label="이전 연도" disabled={year <= minYear}
+        <button type="button" aria-label={t('prevYear')} disabled={year <= minYear}
           onClick={() => setFocusIdx(Math.max(focusIdx - 12, minYear * 12))} className={yearBtn}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]!">chevron_left</span>
         </button>
-        <span className="text-[15px] font-bold leading-5 text-text-main">{year}년</span>
-        <button type="button" aria-label="다음 연도" disabled={year >= maxYear}
+        <span className="text-[15px] font-bold leading-5 text-text-main">{formatDateKey(makeDateKey(year, 1, 1), 'pickerYear', locale)}</span>
+        <button type="button" aria-label={t('nextYear')} disabled={year >= maxYear}
           onClick={() => setFocusIdx(Math.min(focusIdx + 12, maxYear * 12 + 11))} className={yearBtn}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]!">chevron_right</span>
         </button>
       </div>
-      <div role="grid" aria-label={`${year}년 달`} onKeyDown={onGridKey}
+      <div role="grid" aria-label={t('yearMonths', { year: String(year) })} onKeyDown={onGridKey}
         className={cn('grid', narrow ? 'grid-cols-3 gap-2' : 'grid-cols-4 gap-1.5')}>
         {Array.from({ length: 12 }, (_, i) => {
           const idx = year * 12 + i;
@@ -366,7 +373,7 @@ function MonthPicker({ range, current, title, onChoose, narrow, wide }: {
               tabIndex={idx === focusIdx ? 0 : -1}
               aria-disabled={!ok}
               aria-selected={shown}
-              aria-label={monthCellName(key, range)}
+              aria-label={monthCellName(key, range, i18n)}
               onClick={() => { if (ok) { onChoose(key); close(true); } }}
               className={cn(
                 'relative rounded-md border font-semibold transition-colors',
@@ -381,7 +388,7 @@ function MonthPicker({ range, current, title, onChoose, narrow, wide }: {
                       : 'border-gray-200 bg-white text-text-main hover:border-zinc-300 hover:bg-zinc-100 dark:border-white/8 dark:bg-card-dark dark:hover:bg-white/5',
               )}
             >
-              {i + 1}월
+              {formatDateKey(key, 'pickerMonth', locale)}
               {thisMonth && ok && (
                 <span aria-hidden="true" className={cn('absolute right-1.5 top-[5px] h-1.5 w-1.5 rounded-full', shown ? 'bg-white' : 'bg-violet-700 dark:bg-violet-300')} />
               )}
@@ -389,7 +396,7 @@ function MonthPicker({ range, current, title, onChoose, narrow, wide }: {
           );
         })}
       </div>
-      {!narrow && <p aria-hidden="true" className={cn('mt-2 text-[11px] leading-4', TEXT_MUTED)}>방향키 이동 · PgUp/PgDn 연도 · Enter · Esc</p>}
+      {!narrow && <p aria-hidden="true" className={cn('mt-2 text-[11px] leading-4', TEXT_MUTED)}>{t('pickerHint')}</p>}
     </>
   );
 
@@ -417,7 +424,7 @@ function MonthPicker({ range, current, title, onChoose, narrow, wide }: {
         <div
           ref={panel}
           role="dialog"
-          aria-label="달 선택"
+          aria-label={t('chooseMonth')}
           onBlur={onPanelBlur}
           className="absolute left-1/2 top-full z-[200] mt-2 w-[288px] -translate-x-1/2 rounded-xl border border-gray-200 bg-white p-3 shadow-[0_18px_48px_-12px_rgba(15,23,42,.35),0_2px_6px_rgba(15,23,42,.08)] dark:border-slate-700 dark:bg-card-dark dark:shadow-[0_18px_48px_-8px_rgba(0,0,0,.7)]"
         >
@@ -431,14 +438,14 @@ function MonthPicker({ range, current, title, onChoose, narrow, wide }: {
             ref={panel}
             role="dialog"
             aria-modal="true"
-            aria-label="달 선택"
+            aria-label={t('chooseMonth')}
             onKeyDown={onPanelKey}
             className="fixed inset-x-0 bottom-0 z-[160] max-h-[78%] overflow-y-auto rounded-t-2xl bg-white px-4 pt-2 pb-[calc(16px+env(safe-area-inset-bottom))] dark:bg-card-dark"
           >
             <div aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-zinc-300 dark:bg-white/[0.16]" />
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-[16px] font-bold leading-6 text-text-main">달 선택</h2>
-              <button type="button" aria-label="닫기" onClick={() => close(true)}
+              <h2 className="text-[16px] font-bold leading-6 text-text-main">{t('chooseMonth')}</h2>
+              <button type="button" aria-label={t('close')} onClick={() => close(true)}
                 className={cn('inline-flex h-9 w-9 items-center justify-center rounded-md text-text-main hover:bg-zinc-100 dark:hover:bg-white/5', FOCUS_RING)}>
                 <span aria-hidden="true" className="material-symbols-outlined text-[20px]!">close</span>
               </button>
@@ -462,22 +469,23 @@ function SearchInput({ value, onType, onApply, onClear }: {
     timer.current = setTimeout(onApply, 100);
   };
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const { t } = useCalendarI18n();
   return (
     <div role="search" className="relative flex w-full items-center">
-      <label htmlFor="calendar-title-search" className="sr-only">링크 제목 검색</label>
+      <label htmlFor="calendar-title-search" className="sr-only">{t('searchLabel')}</label>
       <span aria-hidden="true" className="material-symbols-outlined pointer-events-none absolute left-2.5 text-[18px]! text-[#63636b] dark:text-text-sub">search</span>
       <input
         id="calendar-title-search"
         type="search"
         value={value}
-        placeholder="링크 제목 검색"
+        placeholder={t('searchLabel')}
         onChange={(e) => { onType(e.target.value); schedule(); }}
         onCompositionEnd={() => schedule()}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (timer.current) clearTimeout(timer.current); onApply(); }}}
         className="h-[38px] w-full rounded-lg border border-zinc-300 bg-slate-50 pl-[34px] pr-9 text-[13px] text-text-main outline-none placeholder:text-[#63636b] focus:border-violet-600 focus:ring-[3px] focus:ring-violet-100 dark:border-white/[0.16] dark:bg-slate-900 dark:focus:ring-violet-600/[0.28] [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
-        <button type="button" aria-label="검색어 지우기" onClick={() => { if (timer.current) clearTimeout(timer.current); onClear(); }}
+        <button type="button" aria-label={t('clearSearch')} onClick={() => { if (timer.current) clearTimeout(timer.current); onClear(); }}
           className={cn('absolute right-1 inline-flex h-8 w-8 items-center justify-center rounded-full text-[#63636b] hover:bg-zinc-100 dark:text-text-sub dark:hover:bg-white/5', FOCUS_RING)}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]!">close</span>
         </button>
@@ -531,8 +539,15 @@ function CalendarScreen({ range }: { range: CalendarRange }) {
   const totalCount = linksQuery.data?.pages[0]?.totalCount ?? 0;
   const moreError = linksQuery.isFetchNextPageError;
   const foldersStatus = areaStatus(foldersQuery);
+  const { t, locale } = useCalendarI18n();
+  const tCommon = useTranslations('common');
+  const tFolder = useTranslations('folder');
+  const selectedFolder = state.folderId === null ? null : foldersQuery.data?.folders.find((f) => f.folderId === state.folderId);
+  // 미분류 표시명: en은 Unsorted, ko는 지금처럼 저장 이름(명세 2.7절)
   const selectedFolderName = state.folderId === null ? null
-    : foldersQuery.data?.folders.find((f) => f.folderId === state.folderId)?.folderName ?? '선택한';
+    : selectedFolder
+      ? (locale === 'en' && selectedFolder.folderType === 'UNORGANIZED' ? tFolder('unsorted') : selectedFolder.folderName)
+      : t('unknownFolder');
 
   // 성공한 칩 재조회에서 선택 폴더가 사라졌으면 전체로 보정(실패를 삭제로 간주하지 않음)
   useEffect(() => {
@@ -544,48 +559,54 @@ function CalendarScreen({ range }: { range: CalendarRange }) {
 
   const canPrev = adjacentPeriod(state.period, -1, range) !== null;
   const canNext = adjacentPeriod(state.period, 1, range) !== null;
-  // 주간 제목 "2026.11.23 – 11.29" (N07, 인계서 §3.1)
-  const periodLabel = state.view === 'month' ? koreanMonth(state.period.start) : weekTitle(state.period.start);
+  // 주간 제목 "2026.11.23 – 11.29" (N07, 인계서 §3.1) / en "Nov 23 – 29, 2026"
+  const periodLabel = state.view === 'month' ? formatDateKey(state.period.start, 'month', locale) : formatWeekTitle(state.period.start, locale);
 
   // 단일 live 영역 (설계 §6.2). 오류는 각 role=alert 가 알리므로 여기서 반복하지 않는다(N11).
   // 목록 총수는 목록 조회가 성공했을 때만 읽는다 — 403·오류에서 "0건" 거짓 낭독 금지(N09).
+  const loadingText = t('live.loading');
   const live = (() => {
-    if (summaryQuery.isFetching || linksQuery.isPending) return '불러오는 중';
-    const count = linksStatus === 'ok' ? `${totalCount.toLocaleString('ko-KR')}건` : null;
-    if (q) return count ? `제목 검색 결과 ${count}` : `표시 기간 ${periodLabel}. ${koreanDate(state.selectedDate)}`;
-    return `표시 기간 ${periodLabel}. ${koreanDate(state.selectedDate)}${count ? `, ${count}` : ''}`;
+    if (summaryQuery.isFetching || linksQuery.isPending) return loadingText;
+    const count = linksStatus === 'ok' ? t('linkCount', { count: totalCount }) : null;
+    const periodText = t('live.period', { period: periodLabel, date: formatDateKey(state.selectedDate, 'long', locale) });
+    if (q) return count ? t('live.searchResult', { count }) : periodText;
+    return `${periodText}${count ? `, ${count}` : ''}`;
   })();
   const otherForbidden = linksStatus !== 'forbidden' && (summaryStatus === 'forbidden' || foldersStatus === 'forbidden');
   // Q02(작업88 계약, 설계 §6.2): 403 전환은 이 루트 조정자가 권한 문구로 1회 알린다(상자별 role 추가 없음).
   // 복수 403 은 한 문구로 합치고, 은폐된 총수·폴더명은 읽지 않는다. 정상 영역 값(날짜·성공한 목록 총수)은 그대로 둔다.
   const anyForbidden = summaryStatus === 'forbidden' || foldersStatus === 'forbidden' || linksStatus === 'forbidden';
-  const liveMessage = anyForbidden && live !== '불러오는 중' ? `${live}. ${FORBIDDEN_TEXT}` : live;
+  const liveMessage = anyForbidden && live !== loadingText ? `${live}. ${t('forbidden')}` : live;
 
   const iconBtn = ICON_BTN;
   return (
     <div ref={rootRef} className="flex min-h-0 flex-1 flex-col gap-3">
       <LiveRegion message={liveMessage} />
-      <div role="toolbar" aria-label="달력 이동" className="flex flex-wrap items-center gap-2">
-        <button type="button" aria-label="이전 기간" disabled={!canPrev} onClick={() => dispatch({ type: 'move', dir: -1 })} className={iconBtn}>
+      <div role="toolbar" aria-label={t('toolbarLabel')} className="flex flex-wrap items-center gap-2">
+        <button type="button" aria-label={t('prevPeriod')} disabled={!canPrev} onClick={() => dispatch({ type: 'move', dir: -1 })} className={iconBtn}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]!">chevron_left</span>
         </button>
         <MonthPicker range={range} current={state.period.view === 'month' ? state.period.start : state.selectedDate}
           title={periodLabel} narrow={narrow} wide={wide} onChoose={(m) => dispatch({ type: 'monthChosen', month: m })} />
-        <button type="button" aria-label="다음 기간" disabled={!canNext} onClick={() => dispatch({ type: 'move', dir: 1 })} className={iconBtn}>
+        {/* Q-06: 영어 화면에만 기간 제목 옆 KST 안내(한국어 화면 무변경) */}
+        {locale === 'en' && (
+          <HelpTip testId="kst-help" content={t('kstNotice')} />
+        )}
+        <button type="button" aria-label={t('nextPeriod')} disabled={!canNext} onClick={() => dispatch({ type: 'move', dir: 1 })} className={iconBtn}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]!">chevron_right</span>
         </button>
         <button type="button" onClick={() => { setTodayTick((n) => n + 1); dispatch({ type: 'today' }); }}
           className={TODAY_BTN}>
           <span aria-hidden="true" className="material-symbols-outlined text-[18px]!">today</span>
-          오늘
+          {t('today')}
         </button>
-        <div role="group" aria-label="보기" className={VIEW_GROUP}>
+        <div role="group" aria-label={t('viewLabel')} className={VIEW_GROUP}>
           {(['month', 'week'] as const).map((v) => (
             <button key={v} type="button" aria-pressed={state.view === v} onClick={() => dispatch({ type: 'setView', view: v })}
               className={cn('inline-flex h-8 items-center gap-1 rounded-[9px] px-3 text-[12px] font-semibold leading-4', FOCUS_RING,
                 state.view === v ? 'bg-white text-text-main shadow-xs dark:bg-card-dark' : 'text-text-sub hover:text-text-main')}>
               {state.view === v && <span aria-hidden="true" className="text-[11px]">✓</span>}
-              {v === 'month' ? '월간' : '주간'}
+              {t(`view.${v}`)}
             </button>
           ))}
         </div>
@@ -607,20 +628,20 @@ function CalendarScreen({ range }: { range: CalendarRange }) {
           state.view === 'week' && '@min-[932px]/dash:self-start',
         )}>
           {summaryStatus === 'loading' && (
-            <Notice tone="info" icon="progress_activity" testId="summary-loading">날짜별 개수를 불러오는 중…</Notice>
+            <Notice tone="info" icon="progress_activity" testId="summary-loading">{t('countsLoading')}</Notice>
           )}
           {summaryStatus === 'error' && (
             <Notice tone="error" testId="summary-error"
-              action={<button type="button" onClick={() => void summaryQuery.refetch()} disabled={summaryQuery.isFetching} className={SMALL_BUTTON}>다시 시도</button>}>
-              날짜별 개수를 불러오지 못했습니다. 표시된 날짜는 0건이 아니라 확인되지 않은 상태입니다.
+              action={<button type="button" onClick={() => void summaryQuery.refetch()} disabled={summaryQuery.isFetching} className={SMALL_BUTTON}>{tCommon('retry')}</button>}>
+              {t('summaryError')}
             </Notice>
           )}
           {summaryStatus === 'forbidden' && (
-            <Notice tone="forbidden" testId="summary-forbidden">이 정보를 볼 권한이 없습니다</Notice>
+            <Notice tone="forbidden" testId="summary-forbidden">{t('forbidden')}</Notice>
           )}
           {summaryStatus === 'ok' && summaryQuery.data && !summaryQuery.data.days.some((d) => d.count > 0) && (
             <Notice tone="info" icon={q ? 'search_off' : 'event_busy'} testId="period-empty">
-              {q ? '이 기간에 검색 결과가 없습니다' : '이 기간에 저장한 링크가 없습니다'}
+              {q ? t('periodEmptySearch') : t('periodEmpty')}
             </Notice>
           )}
           {searchSummary && searchSummary.total > 0 && (
@@ -678,7 +699,7 @@ function CalendarScreen({ range }: { range: CalendarRange }) {
             otherForbidden={otherForbidden}
             date={state.selectedDate}
             searchJump={searchSummary && searchSummary.total > 0 ? {
-              scope: state.view === 'month' ? '이 달' : '이 주',
+              scope: state.view,
               days: searchSummary.days,
               resetKey: `${q}|${state.period.start}|${state.selectedDate}`,
               // 바로가기 = 그 날짜 칸 누름과 같다(selectDate: 폴더 전체·목록 처음부터). 누른 뒤 초점은 새 선택 칸(인계서 v1.3 §3)
