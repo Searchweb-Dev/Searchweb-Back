@@ -6,6 +6,7 @@ import { useLinkStore } from '@/lib/store/linkStore';
 import { useUIStore } from '@/lib/store/uiStore';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
 import { FolderMenu } from './FolderMenu';
+import { useFolderDisplayName } from '@/i18n/folderDisplay';
 
 interface FolderCardProps {
   folder: FolderResponse;
@@ -23,6 +24,7 @@ export function FolderCard({ folder, color, variant = 'default' }: FolderCardPro
     ? (currentSelectedFolderId === null && useUIStore.getState().rightPanelOpen)
     : currentSelectedFolderId === folder.memberFolderId;
   const isPopupCard = variant === 'popup';
+  const name = useFolderDisplayName()(folder);
   const handleCardClick = () => {
     if (isAllLinks) {
       setSelectedFolderId(null);
@@ -46,7 +48,7 @@ export function FolderCard({ folder, color, variant = 'default' }: FolderCardPro
     : 'border-gray-200/70 dark:border-white/5 shadow-sm hover:shadow-md hover:border-purple-300 dark:hover:border-white/10 hover:bg-purple-50/30 dark:hover:bg-white/[0.03]'
   } ${color || ''}`}>
     {/* Native open button and action trigger are siblings, never nested interactive elements. */}
-    <button type="button" aria-label={`Open folder ${folder.folderName}`} onClick={handleCardClick}
+    <button type="button" aria-label={`Open folder ${name}`} onClick={handleCardClick}
       className="absolute inset-0 h-full w-full cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:outline-purple-500" />
     <div className={`${isPopupCard ? 'flex justify-between items-start' : 'contents'} pointer-events-none`}>
       <div className={`bg-purple-50 dark:bg-white/5 text-gray-400 dark:text-slate-400 group-hover:dark:text-white transition-colors flex items-center justify-center ${isPopupCard ? 'w-7 h-7 rounded-lg' : 'order-1 h-8 w-8 shrink-0 rounded-md'}`}>
@@ -54,7 +56,7 @@ export function FolderCard({ folder, color, variant = 'default' }: FolderCardPro
       </div>
     </div>
     <div className={`${isPopupCard ? 'pr-2' : 'order-2 min-w-0 flex-1 pr-5'} pointer-events-none`}>
-      <h4 className={`font-semibold text-gray-800 dark:text-white truncate ${isPopupCard ? 'mt-0.5 text-[11.5px]' : 'text-[11.5px]'}`}>{folder.folderName}</h4>
+      <h4 className={`font-semibold text-gray-800 dark:text-white truncate ${isPopupCard ? 'mt-0.5 text-[11.5px]' : 'text-[11.5px]'}`}>{name}</h4>
       <p className="text-[9.5px] font-medium text-gray-400 dark:text-slate-400">{folder.bookmarkCount} {isPopupCard ? 'links' : 'Links'}</p>
     </div>
     {!isAllLinks && <div className={`absolute right-3 ${isPopupCard ? 'top-3' : 'top-1/2 -translate-y-1/2'}`}><FolderMenu folder={folder} /></div>}

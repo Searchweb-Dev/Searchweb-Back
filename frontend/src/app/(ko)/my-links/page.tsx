@@ -20,11 +20,14 @@ import { useFlipLayout } from '@/lib/hooks/useFlipLayout';
 import { usePinnedScrollArea } from '@/lib/hooks/usePinnedScrollArea';
 import { pinnedAreaMaxHeight } from '@/lib/utils/pinnedScroll';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
+import { folderMatchesQuery, useFolderDisplayName } from '@/i18n/folderDisplay';
 import { useTranslations } from 'next-intl';
 
 export default function MyLinksPage() {
   const t = useTranslations('myLinks');
   const tCommon = useTranslations('common');
+  const tFolder = useTranslations('folder');
+  const displayName = useFolderDisplayName();
   const { toggleRightPanel, toggleSaveLinkDialog, saveLinkDialogOpen, setPanelMode } = useUIStore();
   const persistedPanelMode = useStore(useUIStore, (s) => s.panelMode);
   const panelMode = persistedPanelMode ?? 'drawer';
@@ -319,7 +322,7 @@ export default function MyLinksPage() {
           
           // 검색 범위에 따른 매칭 확인
           const matchFolderName = (searchScope === 'all' || searchScope === 'folders') 
-            && folder.folderName.toLowerCase().includes(queryLower);
+            && folderMatchesQuery(folder, displayName(folder), queryLower);
             
           const matchBookmark = (searchScope === 'all' || searchScope === 'links') 
             && matchingFolderIdsSet.has(folder.memberFolderId);
@@ -341,7 +344,7 @@ export default function MyLinksPage() {
 
     // 최종 정렬 적용
     return [...filtered].sort((a, b) => compareFolders(a, b, folderSort));
-  }, [folders, hiddenFromMyFolder, isSearching, searchQuery, searchScope, matchingFolderIdsSet, savedTodayFilter, unreadFilter, unorganizedFilter, folderSort]);
+  }, [folders, hiddenFromMyFolder, isSearching, searchQuery, searchScope, matchingFolderIdsSet, savedTodayFilter, unreadFilter, unorganizedFilter, folderSort, displayName]);
 
   // 2. 대시보드용 My Folder 목록 메모이제이션 (고정 폴더 제외 + 기존 정렬)
   const processedAllFolders = useMemo(() => {
@@ -400,7 +403,7 @@ export default function MyLinksPage() {
   // 헤더 메시지 생성
   let headerLabel = '';
   if (unorganizedFilter) {
-    headerLabel = `Unorganized: ${searchResultFolderCount} folders found`;
+    headerLabel = `${tFolder('unsortedFilter')}: ${searchResultFolderCount} folders found`;
   } else if (unreadFilter) {
     headerLabel = `Unread: ${searchResultFolderCount} folders found`;
   } else if (savedTodayFilter) {
@@ -535,7 +538,7 @@ export default function MyLinksPage() {
                   : 'bg-white dark:bg-card-dark border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
               }`}
             >
-              <span className="material-symbols-outlined !text-[12px] text-rose-400">inventory_2</span> Unorganized
+              <span className="material-symbols-outlined !text-[12px] text-rose-400">inventory_2</span> {tFolder('unsortedFilter')}
             </button>
             <button
               type="button"

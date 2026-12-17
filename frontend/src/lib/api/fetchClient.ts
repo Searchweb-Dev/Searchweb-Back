@@ -2,9 +2,10 @@ import type { ApiResponse } from '@/lib/types/apiResponse';
 import { buildBackendUrl } from '@/lib/config/backend';
 import { useAuthStore } from '@/lib/store/authStore';
 import { loginPath } from '@/i18n/config';
-import { getTargetLocale } from '@/i18n/localeStore';
+import { getActiveLocale, getTargetLocale } from '@/i18n/localeStore';
+import { KO_DEFAULT_API_ERROR_MESSAGE, translateApiError } from '@/i18n/apiErrors';
 
-const DEFAULT_API_ERROR_MESSAGE = '요청 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+const DEFAULT_API_ERROR_MESSAGE = KO_DEFAULT_API_ERROR_MESSAGE;
 
 type ApiErrorParams = {
   message: string;
@@ -24,12 +25,9 @@ export class ApiError extends Error {
   }
 }
 
+/** 화면에 보일 오류 문구 — 적용 언어를 따른다(ko는 서버 message 그대로, 설계 5절) */
 export function getApiErrorMessage(error: unknown): string {
-  if (error instanceof ApiError && error.message) {
-    return error.message;
-  }
-
-  return DEFAULT_API_ERROR_MESSAGE;
+  return translateApiError(error, getActiveLocale());
 }
 
 // 여러 API 가 동시에 401 을 받아도 refresh 는 1회만 보내도록 Promise 를 공유한다.

@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/config';
 import { formatInstantDateEn } from '@/i18n/format';
+import { useFolderDisplayName } from '@/i18n/folderDisplay';
 
 /**
  * 날짜 문자열을 받아 현재 시간 기준 상대적인 시간(예: Just now, 5m ago)으로 변환합니다.
@@ -87,6 +88,8 @@ function LinkItem({
   // --- State Management | 상태 관리 ---
   const t = useTranslations('linkPanel');
   const locale = useLocale();
+  const displayName = useFolderDisplayName();
+  const tFolder = useTranslations('folder');
   const [isNoteEditing, setIsNoteEditing] = useState(false);                 // 메모 편집 모드 여부
   const [noteContent, setNoteContent] = useState(data.note ?? '');           // 메모 입력값
   const [isTitleEditing, setIsTitleEditing] = useState(false);               // 제목 편집 모드 여부
@@ -438,7 +441,7 @@ function LinkItem({
                   title={t('moveFolder')}
                 >
                   <span className="material-symbols-outlined !text-[13px] scale-90 text-slate-400">folder</span>
-                  <span>{folders?.find(f => f.memberFolderId === data.memberFolderId)?.folderName ?? 'Unordered'}</span>
+                  <span>{(() => { const current = folders?.find(f => f.memberFolderId === data.memberFolderId); return current ? displayName(current) : tFolder('unknownFolder'); })()}</span>
                   <span className={`material-symbols-outlined !text-[11px] text-slate-400 transition-transform ${isFolderDropdownOpen ? 'rotate-180' : ''}`}>expand_more</span>
                 </button>
 
@@ -457,7 +460,7 @@ function LinkItem({
                           setIsFolderDropdownOpen(false);
                         }}
                       >
-                        <span className="truncate">{folder.folderName}</span>
+                        <span className="truncate">{displayName(folder)}</span>
                         {folder.memberFolderId === data.memberFolderId && <span className="material-symbols-outlined !text-[10px]">check</span>}
                       </button>
                     ))}
@@ -620,6 +623,8 @@ function LinkItem({
 export function RightPanel() {
   // --- Central State (Zustand) | 중앙 상태 관리 ---
   const rightPanelOpen = useUIStore((s) => s.rightPanelOpen);
+  const panelDisplayName = useFolderDisplayName();
+  const tPanelFolder = useTranslations('folder');
   const persistedPanelMode = useStore(useUIStore, (s) => s.panelMode);
   const panelMode = persistedPanelMode ?? 'drawer';
   const [mounted, setMounted] = useState(false);
@@ -1005,12 +1010,13 @@ export function RightPanel() {
   };
 
   // Determine the display title based on selected folder and active filters | 선택된 폴더 및 활성 필터에 따른 제목 결정
-  const folderName = myFolders?.find(f => f.memberFolderId === selectedFolderId)?.folderName;
+  const selectedFolder = myFolders?.find(f => f.memberFolderId === selectedFolderId);
+  const folderName = selectedFolder ? panelDisplayName(selectedFolder) : undefined;
   
   const activeFilters: string[] = [];
   if (unreadFilter) activeFilters.push('Unread');
   if (savedTodayFilter) activeFilters.push('Saved today');
-  if (unorganizedFilter) activeFilters.push('Unorganized');
+  if (unorganizedFilter) activeFilters.push(tPanelFolder('unsortedFilter'));
 
   let displayTitle = folderName || 'All Links';
   
@@ -1417,7 +1423,7 @@ export function RightPanel() {
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="text-[13px] font-medium text-slate-600 dark:text-gray-200 group-hover:text-slate-800 dark:group-hover:text-slate-200 transition-colors truncate">
-                            {folder.folderName}
+                            {panelDisplayName(folder)}
                           </div>
                         </div>
                         <span className="material-symbols-outlined text-transparent group-hover:text-slate-500 transition-colors !text-[18px] -translate-x-2 opacity-0 group-hover:opacity-100 group-hover:translate-x-0 duration-200 mr-1">check_circle</span>

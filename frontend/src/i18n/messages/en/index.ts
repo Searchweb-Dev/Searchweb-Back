@@ -17,6 +17,9 @@ import folder from './folder.json';
 import ui from './ui.json';
 import dashboard from './dashboard.json';
 import calendar from './calendar.json';
+import errors from './errors.json';
+import apiErrors from '../../api-errors.en.json';
+import { registerEnglishApiErrors } from '../../apiErrors';
 
 export const enMessages = {
   common,
@@ -34,4 +37,8 @@ export const enMessages = {
   ui,
   dashboard,
   calendar,
+  errors,
 };
+
+// 서버 오류 영어 문구 표 등록 (설계 5절) — 영어 조각과 함께 받아 첫 번들에 넣지 않는다.
+registerEnglishApiErrors(apiErrors, errors.default);

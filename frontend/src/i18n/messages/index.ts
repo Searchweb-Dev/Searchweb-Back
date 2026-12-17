@@ -18,6 +18,7 @@ import folder from './ko/folder.json';
 import ui from './ko/ui.json';
 import dashboard from './ko/dashboard.json';
 import calendar from './ko/calendar.json';
+import errors from './ko/errors.json';
 
 export const koMessages = {
   common,
@@ -35,6 +36,7 @@ export const koMessages = {
   ui,
   dashboard,
   calendar,
+  errors,
 };
 
 export type Messages = typeof koMessages;
