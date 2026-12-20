@@ -290,7 +290,7 @@ describe('영어 상태 화면 (로딩·오류·권한 없음·빈 상태, S3)',
     expectNoHangul(container);
   });
 
-  test('추가 조회 실패: 유지 안내·Retry loading more', async () => {
+  test('추가 조회 실패: 유지 안내·Try loading more', async () => {
     route(okHandlers({
       '/links': (url) => {
         if (url.includes('cursor=')) throw new ApiError({ message: '서버 한국어 문구', status: 400 });
@@ -303,7 +303,7 @@ describe('영어 상태 화면 (로딩·오류·권한 없음·빈 상태, S3)',
     fireEvent.click(await screen.findByTestId('more-button'));
     const err = await screen.findByTestId('more-error');
     expect(err).toHaveTextContent("Couldn't load more links. The 1 link above stays as it is.");
-    expect(within(err).getByRole('button', { name: 'Retry loading more' })).toBeInTheDocument();
+    expect(within(err).getByRole('button', { name: 'Try loading more' })).toBeInTheDocument();
     expectNoHangul(container);
   });
 });
@@ -324,7 +324,7 @@ describe('영어 검색 (S3, +N more days)', () => {
     await screen.findByTestId('list-day-empty');
     fireEvent.change(screen.getByPlaceholderText('Search link titles'), { target: { value: 'guide' } });
     const line = await screen.findByTestId('search-summary', {}, { timeout: 2000 });
-    expect(line).toHaveTextContent('‘guide’ this month 9 links · 8 days');
+    expect(line).toHaveTextContent('‘guide’: 9 links on 8 days this month');
     expect(within(line).getByTestId('search-summary-hint')).toHaveTextContent('Tap a date with a number to see its results');
     const jump = await screen.findByTestId('list-search-jump');
     expect(jump).toHaveTextContent('No results for ‘guide’ on Nov 22');

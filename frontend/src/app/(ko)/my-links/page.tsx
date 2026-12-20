@@ -21,10 +21,11 @@ import { usePinnedScrollArea } from '@/lib/hooks/usePinnedScrollArea';
 import { pinnedAreaMaxHeight } from '@/lib/utils/pinnedScroll';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
 import { folderMatchesQuery, useFolderDisplayName } from '@/i18n/folderDisplay';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 
 export default function MyLinksPage() {
   const t = useTranslations('myLinks');
+  const locale = useLocale();
   const tCommon = useTranslations('common');
   const tFolder = useTranslations('folder');
   const displayName = useFolderDisplayName();
@@ -401,8 +402,25 @@ export default function MyLinksPage() {
   ]);
 
   // 헤더 메시지 생성
+  // - en만 메시지(ICU 복수형). ko는 기존 리터럴 출력 그대로(구현 리뷰 1회차 R5)
   let headerLabel = '';
-  if (unorganizedFilter) {
+  if (locale === 'en') {
+    const folders = searchResultFolderCount;
+    const links = matchedLinksCount;
+    if (unorganizedFilter) {
+      headerLabel = t('result.filtered', { label: tFolder('unsortedFilter'), folders });
+    } else if (unreadFilter) {
+      headerLabel = t('result.filtered', { label: t('result.unread'), folders });
+    } else if (savedTodayFilter) {
+      headerLabel = t('result.filtered', { label: t('result.savedToday'), folders });
+    } else if (searchScope === 'all') {
+      headerLabel = t('result.all', { folders, links });
+    } else if (searchScope === 'links') {
+      headerLabel = t('result.links', { folders, links });
+    } else {
+      headerLabel = t('result.folders', { folders });
+    }
+  } else if (unorganizedFilter) {
     headerLabel = `${tFolder('unsortedFilter')}: ${searchResultFolderCount} folders found`;
   } else if (unreadFilter) {
     headerLabel = `Unread: ${searchResultFolderCount} folders found`;

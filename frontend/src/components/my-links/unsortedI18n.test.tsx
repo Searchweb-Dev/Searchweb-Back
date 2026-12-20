@@ -35,8 +35,9 @@ jest.mock('next/navigation', () => ({
 }));
 
 let bookmarks: BookmarkResponse[] = [];
+let searchData: { bookmarks: BookmarkResponse[]; matchingFolderIds: number[]; totalCount: number } | undefined;
 jest.mock('@/lib/api/bookmarkApi', () => ({
-  useBookmarks: () => ({ data: undefined, isFetching: false, isError: false }),
+  useBookmarks: () => ({ data: searchData, isFetching: false, isError: false }),
   useInfiniteBookmarks: () => ({
     data: { pages: [{ bookmarks, totalCount: bookmarks.length, matchingFolderIds: [] }] },
     isLoading: false, isError: false, fetchNextPage: jest.fn(), hasNextPage: false, isFetchingNextPage: false,
@@ -92,6 +93,7 @@ beforeEach(() => {
   resetLocaleStoreForTest();
   remote = [make(1, 'Work', FOLDER_TYPE.CUSTOM, true), make(2, 'Reading'), SYSTEM, USER_UNSORTED];
   bookmarks = [];
+  searchData = undefined;
   api.mockImplementation(async (path: string) => {
     if (path.endsWith('/me/pinned')) return remote.filter(f => f.pinned);
     if (path.includes('/root')) return remote;
@@ -127,7 +129,7 @@ describe('내 링크 화면 (AC-08a·08b)', () => {
     expect(screen.getAllByRole('heading', { level: 4 }).map(h => h.textContent)).toEqual(expect.arrayContaining(['Unsorted', 'Unsorted', 'Reading']));
     const filter = screen.getByRole('button', { name: 'inventory_2 Unsorted' });
     fireEvent.click(filter);
-    expect(await screen.findByText('Unsorted: 1 folders found')).toBeInTheDocument();
+    expect(await screen.findByText('Unsorted: 1 folder found')).toBeInTheDocument();
     expectNoHangul(container);
   });
 
@@ -153,6 +155,40 @@ describe('내 링크 화면 (AC-08a·08b)', () => {
     await screen.findByRole('region', { name: 'Pinned folders' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Open folder Unsorted' })).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Open folder 미분류' })).toBeNull();
+  });
+});
+
+describe('내 링크 결과 문구 복수형 (구현 리뷰 1회차 R5) — en만 메시지, ko는 기존 리터럴 그대로', () => {
+  type Case = { name: string; store: Partial<ReturnType<typeof useFolderStore.getState>>; matched: number[]; en: string; ko: string };
+  const cases: Case[] = [
+    { name: '미분류 필터 단수', store: { unorganizedFilter: true }, matched: [], en: 'Unsorted: 1 folder found', ko: 'Unorganized: 1 folders found' },
+    { name: '안 읽음 단수', store: { unreadFilter: true }, matched: [2], en: 'Unread: 1 folder found', ko: 'Unread: 1 folders found' },
+    { name: '안 읽음 복수', store: { unreadFilter: true }, matched: [2, 4], en: 'Unread: 2 folders found', ko: 'Unread: 2 folders found' },
+    { name: '오늘 저장 단수', store: { savedTodayFilter: true }, matched: [2], en: 'Saved Today: 1 folder found', ko: 'Saved Today: 1 folders found' },
+    { name: '오늘 저장 복수', store: { savedTodayFilter: true }, matched: [2, 4], en: 'Saved Today: 2 folders found', ko: 'Saved Today: 2 folders found' },
+    { name: '전체 검색 단수', store: { searchQuery: 'zzz', searchScope: 'all' }, matched: [2], en: '1 folder & 1 link found', ko: '1 folders & 1 links found' },
+    { name: '전체 검색 복수', store: { searchQuery: 'zzz', searchScope: 'all' }, matched: [2, 4], en: '2 folders & 2 links found', ko: '2 folders & 2 links found' },
+    { name: '링크 검색 단수', store: { searchQuery: 'zzz', searchScope: 'links' }, matched: [2], en: '1 link found in 1 folder', ko: '1 links found in 1 folders' },
+    { name: '링크 검색 복수', store: { searchQuery: 'zzz', searchScope: 'links' }, matched: [2, 4], en: '2 links found in 2 folders', ko: '2 links found in 2 folders' },
+    { name: '폴더 검색 단수', store: { searchQuery: 'reading', searchScope: 'folders' }, matched: [], en: '1 folder found', ko: '1 folders found' },
+    { name: '폴더 검색 0건', store: { searchQuery: 'zzz', searchScope: 'folders' }, matched: [], en: '0 folders found', ko: '0 folders found' },
+  ];
+
+  function arrange(c: Case) {
+    useFolderStore.setState(c.store);
+    searchData = { bookmarks: c.matched.map((folderId, i) => bookmark(100 + i, folderId)), matchingFolderIds: c.matched, totalCount: c.matched.length };
+  }
+
+  test.each(cases)('en $name → $en', async (c) => {
+    arrange(c);
+    renderUi(<MyLinksPage />);
+    expect(await screen.findByText(c.en)).toBeInTheDocument();
+  });
+
+  test.each(cases)('ko $name → $ko (기존 리터럴)', async (c) => {
+    arrange(c);
+    renderUi(<MyLinksPage />, 'ko');
+    expect(await screen.findByText(c.ko)).toBeInTheDocument();
   });
 });
 
