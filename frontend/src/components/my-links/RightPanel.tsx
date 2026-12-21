@@ -625,6 +625,7 @@ export function RightPanel() {
   const rightPanelOpen = useUIStore((s) => s.rightPanelOpen);
   const panelDisplayName = useFolderDisplayName();
   const tPanelFolder = useTranslations('folder');
+  const tPanel = useTranslations('linkPanel');
   const persistedPanelMode = useStore(useUIStore, (s) => s.panelMode);
   const panelMode = persistedPanelMode ?? 'drawer';
   const [mounted, setMounted] = useState(false);
@@ -1079,7 +1080,7 @@ export function RightPanel() {
                 </div>
                 <div className="flex flex-col min-w-0">
                   <h2 className="text-base sm:text-lg font-extrabold text-gray-900 dark:text-white tracking-tight leading-snug truncate">{displayTitle}</h2>
-                  <p className="text-xs font-medium text-gray-500 dark:text-slate-400 mt-0.5">{totalCount} Links</p>
+                  <p className="text-xs font-medium text-gray-500 dark:text-slate-400 mt-0.5">{tPanel('count', { count: totalCount })}</p>
                 </div>
               </div>
 
@@ -1375,7 +1376,7 @@ export function RightPanel() {
                   <span className="material-symbols-outlined text-white !text-[18px] fill-1 drop-shadow-sm">drive_file_move</span>
                 </div>
                 <span>Move Links</span>
-                <span className="text-[11px] font-medium text-gray-700 bg-gray-100 dark:bg-gray-800 dark:text-gray-300 px-1.5 py-0.5 rounded-md ml-1">{selectedLinkIds.length} items</span>
+                <span className="text-[11px] font-medium text-gray-700 bg-gray-100 dark:bg-gray-800 dark:text-gray-300 px-1.5 py-0.5 rounded-md ml-1">{tPanel('moveCount', { count: selectedLinkIds.length })}</span>
               </div>
               <button 
                 onClick={() => setIsMoveModalOpen(false)}

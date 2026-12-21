@@ -4,5 +4,7 @@
   "createUnverified": "생성 결과와 목록을 확인하지 못했습니다. 연결 복구 후 다시 확인해 주세요.",
   "unsorted": "미분류",
   "unsortedFilter": "Unorganized",
-  "unknownFolder": "Unordered"
+  "unknownFolder": "Unordered",
+  "cardCount": "{count} Links",
+  "popupCardCount": "{count} links"
 }

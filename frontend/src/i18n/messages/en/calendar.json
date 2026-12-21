@@ -46,7 +46,7 @@
   "folderFilter": "Folder filter",
   "openInNewTab": "{title} (opens in a new tab)",
   "savedAt": "Saved at {time} KST",
-  "titleContains": "Titles containing {query}",
+  "titleContains": "Titles containing ‘{query}’",
   "listLoading": "Loading links…",
   "listError": "Couldn't load links for this date.",
   "folderEmpty": "No links in the {folder} folder",

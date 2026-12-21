@@ -332,8 +332,23 @@ describe('영어 검색 (S3, +N more days)', () => {
     expect(within(jump).getAllByTestId('search-jump')[0]).toHaveTextContent('Fri, Nov 202 links');
     expect(within(jump).getByTestId('search-jump-more')).toHaveTextContent('+2 more days');
     expect(within(jump).getByRole('button', { name: 'Clear search' })).toBeInTheDocument();
-    expect(screen.getByText("Titles containing 'guide'")).toBeInTheDocument();
+    // 내부 QA R-03: 목록 머리도 요약 줄과 같은 둥근 따옴표(‘ ’)
+    expect(screen.getByText('Titles containing ‘guide’')).toBeInTheDocument();
+    expect(screen.queryByText("Titles containing 'guide'")).toBeNull();
     expectNoHangul(container);
+  });
+
+  test('내부 QA R-03 ko: 목록 머리 기존 곧은 따옴표 그대로', async () => {
+    route(okHandlers({
+      '/summary': (url) => (url.includes('query=') ? summaryFrom(SEARCH_COUNTS)(url) : summaryFrom(COUNTS)(url)),
+      '/links': () => ({ date: '2026-11-22', totalCount: 0, hostsAvailable: true, nextCursor: null, hasMore: false, items: [] }),
+      '/folders': () => ({ date: '2026-11-22', totalCount: 0, folders: [] }),
+    }));
+    renderDashboard('ko');
+    await screen.findByTestId('list-day-empty');
+    fireEvent.change(screen.getByPlaceholderText('링크 제목 검색'), { target: { value: 'guide' } });
+    await screen.findByTestId('search-summary', {}, { timeout: 2000 });
+    expect(screen.getByText("제목에 'guide' 포함")).toBeInTheDocument();
   });
 
   test('주간 검색 문구·검색 결과 없음', async () => {

@@ -4,5 +4,7 @@
   "createUnverified": "Couldn't verify the result. Recheck later.",
   "unsorted": "Unsorted",
   "unsortedFilter": "Unsorted",
-  "unknownFolder": "Unsorted"
+  "unknownFolder": "Unsorted",
+  "cardCount": "{count, plural, one {# link} other {# links}}",
+  "popupCardCount": "{count, plural, one {# link} other {# links}}"
 }

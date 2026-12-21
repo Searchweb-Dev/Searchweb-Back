@@ -7,6 +7,7 @@ import { useUIStore } from '@/lib/store/uiStore';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
 import { FolderMenu } from './FolderMenu';
 import { useFolderDisplayName } from '@/i18n/folderDisplay';
+import { useTranslations } from 'next-intl';
 
 interface FolderCardProps {
   folder: FolderResponse;
@@ -25,6 +26,7 @@ export function FolderCard({ folder, color, variant = 'default' }: FolderCardPro
     : currentSelectedFolderId === folder.memberFolderId;
   const isPopupCard = variant === 'popup';
   const name = useFolderDisplayName()(folder);
+  const tFolder = useTranslations('folder');
   const handleCardClick = () => {
     if (isAllLinks) {
       setSelectedFolderId(null);
@@ -57,7 +59,7 @@ export function FolderCard({ folder, color, variant = 'default' }: FolderCardPro
     </div>
     <div className={`${isPopupCard ? 'pr-2' : 'order-2 min-w-0 flex-1 pr-5'} pointer-events-none`}>
       <h4 className={`font-semibold text-gray-800 dark:text-white truncate ${isPopupCard ? 'mt-0.5 text-[11.5px]' : 'text-[11.5px]'}`}>{name}</h4>
-      <p className="text-[9.5px] font-medium text-gray-400 dark:text-slate-400">{folder.bookmarkCount} {isPopupCard ? 'links' : 'Links'}</p>
+      <p className="text-[9.5px] font-medium text-gray-400 dark:text-slate-400">{tFolder(isPopupCard ? 'popupCardCount' : 'cardCount', { count: folder.bookmarkCount })}</p>
     </div>
     {!isAllLinks && <div className={`absolute right-3 ${isPopupCard ? 'top-3' : 'top-1/2 -translate-y-1/2'}`}><FolderMenu folder={folder} /></div>}
     {isAllLinks && !isPopupCard && <span aria-hidden="true" className="material-symbols-outlined pointer-events-none order-3 ml-auto shrink-0 text-[18px] text-gray-300 dark:text-slate-500">more_horiz</span>}

@@ -261,7 +261,7 @@ export function DayListHeader({ date, query, totalCount }: { date: DateKey; quer
           </span>
         )}
       </div>
-      {query && <p className="text-[11px] text-text-sub">{t('titleContains', { query: `'${query}'` })}</p>}
+      {query && <p className="text-[11px] text-text-sub">{t('titleContains', { query })}</p>}
     </div>
   );
 }

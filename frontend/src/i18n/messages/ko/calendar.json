@@ -46,7 +46,7 @@
   "folderFilter": "폴더 필터",
   "openInNewTab": "{title} (새 탭에서 열기)",
   "savedAt": "저장 시각 {time} 한국 시간",
-  "titleContains": "제목에 {query} 포함",
+  "titleContains": "제목에 ''{query}'' 포함",
   "listLoading": "링크를 불러오는 중…",
   "listError": "이 날짜의 링크를 불러오지 못했습니다.",
   "folderEmpty": "{folder} 폴더에 링크가 없습니다",
