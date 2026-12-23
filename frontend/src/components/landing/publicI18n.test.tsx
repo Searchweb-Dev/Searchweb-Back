@@ -4,7 +4,7 @@
  * - 로고·로그인·기능 링크 주소, 공개 언어 전환(public-bar·public-panel)
  * - 진입 저장 지점 8곳: 영어 공개 화면에서만 en 저장, 한국어 공개 화면·로그인 후 화면은 저장 없음
  */
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { expectNoHangul } from '@/test/expectNoHangul';
 import { LandingPageClient } from './LandingPageClient';
@@ -20,6 +20,7 @@ import { isPublicPath } from '@/lib/config/publicRoutes';
 import { LOCALE_STORAGE_KEY, resolveClientLocale } from '@/i18n/config';
 import { resetLocaleStoreForTest } from '@/i18n/localeStore';
 import { navigateTo } from '@/i18n/navigation';
+import { pickLocale } from '@/test/localeSwitch';
 
 jest.mock('@/i18n/navigation', () => ({ navigateTo: jest.fn() }));
 
@@ -169,22 +170,25 @@ describe('공개 화면 안 링크 주소 (D-08, AC-02b)', () => {
 });
 
 describe('공개 언어 전환 (D-01·D-02, AC-03a)', () => {
-  test('public-bar: md 이상 이름 표시 버튼 + md 미만 아이콘만 버튼(title=대상 언어)', () => {
+  test('public-bar: 모든 폭에서 지구본 아이콘 버튼 하나(title=언어), 목록은 English·한국어', () => {
     renderWithIntl(<LocaleSwitch variant="public-bar" />, { locale: 'ko' });
-    const buttons = screen.getAllByRole('button', { name: 'English' });
-    expect(buttons).toHaveLength(2);
-    const [wide, narrow] = buttons;
-    expect(wide).toHaveClass('hidden', 'md:flex', 'text-[13px]', 'font-medium');
-    expect(within(wide).getByText('English')).toBeInTheDocument();
-    expect(narrow).toHaveClass('md:hidden', 'p-1.5', 'rounded-full');
-    expect(narrow).toHaveAttribute('title', 'English');
-    expect(narrow.textContent).toBe('language');
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(1);
+    const [button] = buttons;
+    expect(button).toHaveAccessibleName('언어');
+    expect(button).toHaveClass('p-1.5', 'md:p-2', 'rounded-full');
+    expect(button).not.toHaveClass('hidden');
+    expect(button).not.toHaveClass('md:hidden');
+    expect(button).toHaveAttribute('title', '언어');
+    expect(button.textContent).toBe('language');
+    fireEvent.click(button);
+    expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent?.replace(/check$/, ''))).toEqual(['English', '한국어']);
   });
 
   test('/ 에서 English → 저장 en + /en 이동(쿼리 유지, # 제외)', () => {
     setPath('/?utm=x#features');
     renderWithIntl(<LocaleSwitch variant="public-bar" />, { locale: 'ko' });
-    fireEvent.click(screen.getAllByRole('button', { name: 'English' })[0]);
+    pickLocale('English');
     expect(stored()).toBe('en');
     expect(navigateTo).toHaveBeenCalledWith('/en?utm=x');
   });
@@ -192,34 +196,35 @@ describe('공개 언어 전환 (D-01·D-02, AC-03a)', () => {
   test('/en/login 에서 한국어 → 저장 ko + /login 이동', () => {
     setPath('/en/login?error=true');
     renderWithIntl(<LocaleSwitch variant="public-bar" isLight />, { locale: 'en' });
-    fireEvent.click(screen.getAllByRole('button', { name: '한국어' })[1]);
+    pickLocale('한국어');
     expect(stored()).toBe('ko');
     expect(navigateTo).toHaveBeenCalledWith('/login?error=true');
   });
 
-  test('public-panel: Language 줄 알약 버튼, 누르면 패널 닫고 이동', async () => {
+  test('public-panel: Language 줄 현재 언어 알약 → 목록에서 고르면 저장·이동, 패널은 열린 채', () => {
     setPath('/en');
     renderWithIntl(<LandingHeader />, { locale: 'en' });
     fireEvent.click(screen.getByLabelText('Open menu'));
     const row = screen.getByText('Language').parentElement as HTMLElement;
     expect(row).toHaveClass('px-3', 'py-2.5', 'bg-white/5', 'rounded-2xl');
-    const pill = within(row).getByRole('button', { name: '한국어' });
+    const pill = within(row).getByRole('button');
     expect(pill).toHaveClass('h-8', 'rounded-full', 'bg-slate-800');
+    expect(within(pill).getByText('English')).toBeInTheDocument();
     fireEvent.click(pill);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '한국어' }));
     expect(stored()).toBe('ko');
     expect(navigateTo).toHaveBeenCalledWith('/');
-    // 패널은 닫힘 애니메이션(AnimatePresence) 뒤 사라진다
-    await waitFor(() => expect(screen.queryByText('Language')).not.toBeInTheDocument());
+    expect(screen.getByText('Language')).toBeInTheDocument();
   });
 
-  test('머리글 막대: 전환 버튼이 테마 버튼 바로 왼쪽', () => {
+  test('머리글 막대: [구분선] [지구본] [테마] 순서', () => {
     renderWithIntl(<LandingHeader />, { locale: 'ko' });
     const theme = screen.getByLabelText('테마 전환');
     const group = theme.parentElement as HTMLElement;
     const children = Array.from(group.children);
     expect(children.indexOf(theme)).toBe(2);
-    expect(children[0]).toHaveAttribute('title', 'English');
-    expect(children[1]).toHaveAttribute('title', 'English');
+    expect(children[0]).toHaveAttribute('aria-hidden', 'true');
+    expect(children[1]).toHaveAttribute('title', '언어');
   });
 });
 

@@ -13,6 +13,7 @@ import { getActiveLocale, getTargetLocale, resetLocaleStoreForTest } from './loc
 import { LOCALE_STORAGE_KEY, type AppLocale } from './config';
 import { AuthProvider } from '@/components/providers/AuthProvider';
 import { LocaleSwitch } from '@/components/layout/LocaleSwitch';
+import { pickLocale } from '@/test/localeSwitch';
 import { Toaster } from '@/components/ui/Toaster';
 import { showToast, useToastStore } from '@/lib/store/toastStore';
 import { useAuthStore } from '@/lib/store/authStore';
@@ -205,14 +206,15 @@ describe('로그인 후 전환 (AC-03c, D-05)', () => {
     fireEvent.change(input, { target: { value: 'react' } });
     fireEvent.click(screen.getByText('open'));
 
-    const switchButton = screen.getByRole('button', { name: 'English' });
-    expect(switchButton).toHaveAttribute('title', 'English');
-    fireEvent.click(switchButton);
+    const switchButton = screen.getByRole('button', { name: '언어' });
+    expect(switchButton).toHaveAttribute('title', '언어');
+    pickLocale('English');
 
     // 준비 중: 화면·버튼 그대로, 로딩 표시 없음
     expect(screen.getByTestId('label').textContent).toBe('메뉴 닫기');
     expect(document.querySelector('.animate-spin')).toBeNull();
-    expect(screen.getByRole('button', { name: 'English' })).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: '언어' })).toBe(switchButton);
+    expect(switchButton).not.toBeDisabled();
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull();
 
     await act(async () => {
@@ -220,7 +222,7 @@ describe('로그인 후 전환 (AC-03c, D-05)', () => {
     });
 
     expect(screen.getByTestId('label').textContent).toBe('Close menu');
-    expect(screen.getByRole('button', { name: '한국어' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Language' })).toBe(switchButton);
     expect(screen.getByTestId('search')).toBe(input);
     expect(input.value).toBe('react');
     expect(screen.getByTestId('menu')).toBeInTheDocument();
@@ -283,9 +285,8 @@ describe('로그인 후 전환 (AC-03c, D-05)', () => {
   test('조각 받기 실패 → 이전 언어 유지, 저장 안 함', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     renderSwitching((l) => (l === 'en' ? Promise.reject(new Error('chunk')) : Promise.resolve(koMessages)));
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'English' }));
-    });
+    pickLocale('English');
+    await act(async () => {});
     expect(screen.getByTestId('label').textContent).toBe('메뉴 닫기');
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull();
     expect(warn).toHaveBeenCalled();
@@ -297,9 +298,8 @@ describe('로그인 후 전환 (AC-03c, D-05)', () => {
       throw new Error('blocked');
     });
     renderSwitching((l) => Promise.resolve(l === 'en' ? enMessages : koMessages));
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'English' }));
-    });
+    pickLocale('English');
+    await act(async () => {});
     expect(screen.getByTestId('label').textContent).toBe('Close menu');
     expect(getTargetLocale()).toBe('en');
     jest.restoreAllMocks();
@@ -309,9 +309,8 @@ describe('로그인 후 전환 (AC-03c, D-05)', () => {
     renderSwitching((l) => Promise.resolve(l === 'en' ? enMessages : koMessages));
     fireEvent.click(screen.getByTestId('make-toast'));
     expect(screen.getByTestId('toast').textContent).toContain('로그아웃');
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'English' }));
-    });
+    pickLocale('English');
+    await act(async () => {});
     // 떠 있는 토스트는 원래 문구 그대로
     expect(screen.getAllByTestId('toast')[0].textContent).toContain('로그아웃');
     fireEvent.click(screen.getByTestId('make-toast'));

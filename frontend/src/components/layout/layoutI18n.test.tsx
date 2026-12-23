@@ -55,7 +55,7 @@ describe('영어 렌더: 사이드바·머리글·하단 바에 한글 없음 (S
     const { container } = renderWithIntl(<Header />, { locale: 'en' });
     expectNoHangul(container, { allow: ['한국어'] });
     expect(screen.getByTitle('Toggle menu')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '한국어' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Language' })).toBeInTheDocument();
   });
 
   test('MobileBottomNavBar', () => {
@@ -92,17 +92,19 @@ describe('한국어 렌더는 기존 문구 그대로', () => {
 });
 
 describe('LocaleSwitch app-header (D-03·D-04)', () => {
-  test('ko 화면: 아이콘 language + English, title·aria-label = English, 이름은 359px 이하 숨김 클래스', () => {
+  test('ko 화면: 지구본 아이콘만, title·aria-label = 언어, 목록 항목 English·한국어', () => {
     renderWithIntl(<LocaleSwitch variant="app-header" />, { locale: 'ko' });
-    const button = screen.getByRole('button', { name: 'English' });
-    expect(button).toHaveAttribute('title', 'English');
+    const button = screen.getByRole('button', { name: '언어' });
+    expect(button).toHaveAttribute('title', '언어');
+    expect(button.textContent).toBe('language');
     expect(within(button).getByText('language')).toHaveClass('material-symbols-outlined');
-    expect(within(button).getByText('English')).toHaveClass('max-[359px]:hidden');
+    fireEvent.click(button);
+    expect(screen.getAllByRole('menuitemradio').map((item) => item.getAttribute('lang'))).toEqual(['en', 'ko']);
   });
 
-  test('en 화면: 한국어', () => {
+  test('en 화면: Language', () => {
     renderWithIntl(<LocaleSwitch variant="app-header" />, { locale: 'en' });
-    expect(screen.getByRole('button', { name: '한국어' })).toHaveAttribute('title', '한국어');
+    expect(screen.getByRole('button', { name: 'Language' })).toHaveAttribute('title', 'Language');
   });
 });
 

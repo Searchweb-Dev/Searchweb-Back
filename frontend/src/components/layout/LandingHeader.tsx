@@ -9,7 +9,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
 import { homePath, isLoginPath, loginPath } from "@/i18n/config";
 import { rememberPublicLocale } from "@/i18n/localeStore";
-import { LocaleSwitch, publicIconButtonClass } from "@/components/layout/LocaleSwitch";
+import { LocaleSwitch, publicDividerClass, publicIconButtonClass } from "@/components/layout/LocaleSwitch";
 
 interface LandingHeaderProps {
   surface?: "dark" | "light";
@@ -95,7 +95,8 @@ export function LandingHeader({
           </nav>
           
           <div className="flex items-center gap-2 ml-4">
-            {/* Language Switch (테마 버튼 바로 왼쪽) */}
+            {/* 구분선(md 이상) · Language Switch(테마 버튼 바로 왼쪽) */}
+            <span aria-hidden="true" className={publicDividerClass(isLight)} />
             <LocaleSwitch variant="public-bar" isLight={isLight} />
 
             {/* Theme Toggle */}
@@ -197,7 +198,7 @@ export function LandingHeader({
                 <div className="mt-auto pt-5 border-t border-white/5">
                   {/* Language (테마 설정 줄 바로 위) */}
                   <div className="mb-2">
-                    <LocaleSwitch variant="public-panel" onBeforeNavigate={closeMenu} />
+                    <LocaleSwitch variant="public-panel" />
                   </div>
                   <div className="flex items-center justify-between px-3 py-2.5 bg-white/5 rounded-2xl">
                     <span className="text-[13px] text-slate-400 font-medium">{t("themeSetting")}</span>

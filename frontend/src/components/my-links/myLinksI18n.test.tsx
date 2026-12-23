@@ -17,6 +17,7 @@ import { SortDropdown } from '@/components/ui/SortDropdown';
 import { Toaster } from '@/components/ui/Toaster';
 import { SaveLinkDialog } from '@/components/dialogs/SaveLinkDialog';
 import { LocaleSwitch } from '@/components/layout/LocaleSwitch';
+import { pickLocale } from '@/test/localeSwitch';
 import { I18nProvider } from '@/i18n/I18nProvider';
 import { renderWithIntl } from '@/test/renderWithIntl';
 import { expectNoHangul } from '@/test/expectNoHangul';
@@ -388,12 +389,12 @@ describe('로그인 후 전환 상태 유지 (D-05, AC-03c)', () => {
     const menu = screen.getByRole('menu');
     const callsBefore = api.mock.calls.length;
 
-    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    pickLocale('English');
     // 준비 중에는 이전 언어 그대로(로딩 표시·섞임 없음)
-    expect(screen.getByRole('button', { name: 'English' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '언어' })).toBeInTheDocument();
     expect(document.documentElement.lang).not.toBe('en');
     await act(async () => { control.releaseEn(); });
-    await screen.findByRole('button', { name: '한국어' });
+    await screen.findByRole('button', { name: 'Language' });
 
     expect(screen.getByPlaceholderText('Search folders or links')).toBe(search);
     expect(search.value).toBe('Rea');
@@ -414,9 +415,9 @@ describe('로그인 후 전환 상태 유지 (D-05, AC-03c)', () => {
     fireEvent.change(noteInput, { target: { value: 'my note' } });
     const callsBefore = api.mock.calls.length;
 
-    fireEvent.click(screen.getByRole('button', { name: 'English', hidden: true }));
+    pickLocale('English', { hidden: true });
     await act(async () => { control.releaseEn(); });
-    await screen.findByRole('button', { name: '한국어', hidden: true });
+    await screen.findByRole('button', { name: 'Language', hidden: true });
 
     expect(screen.getByPlaceholderText('https://example.com')).toBe(urlInput);
     expect(urlInput.value).toBe('https://example.com/keep');

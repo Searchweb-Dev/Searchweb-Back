@@ -16,6 +16,7 @@ import { IntlWrapper } from '@/test/renderWithIntl';
 import { expectNoHangul } from '@/test/expectNoHangul';
 import { I18nProvider } from '@/i18n/I18nProvider';
 import { LocaleSwitch } from '@/components/layout/LocaleSwitch';
+import { pickLocale } from '@/test/localeSwitch';
 import { HelpTip } from '@/components/ui/HelpTip';
 import { koMessages, type Messages } from '@/i18n/messages';
 import { enMessages } from '@/i18n/messages/en';
@@ -459,10 +460,10 @@ describe('대시보드 전환 상태 유지 (D-05, AC-03c)', () => {
     const dialog = screen.getByRole('dialog', { name: '달 선택' });
     const callsBefore = api.mock.calls.length;
 
-    fireEvent.click(screen.getByRole('button', { name: 'English' }));
+    pickLocale('English');
     expect(screen.getByRole('dialog', { name: '달 선택' })).toBe(dialog);
     await act(async () => { control.releaseEn(); });
-    await screen.findByRole('button', { name: '한국어' });
+    await screen.findByRole('button', { name: 'Language' });
 
     expect(screen.getByRole('dialog', { name: 'Choose month' })).toBe(dialog);
     expect(screen.getByPlaceholderText('Search link titles')).toBe(search);
