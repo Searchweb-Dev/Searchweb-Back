@@ -62,7 +62,7 @@ type MenuTone = 'dark' | 'theme';
 
 function menuClass(tone: MenuTone) {
   return cn(
-    'fixed z-popover w-max rounded-xl border p-1.5',
+    'fixed z-popover w-max rounded-lg border p-1.5',
     // 투명 다리: 버튼–목록 틈(6px)을 hover 영역에 포함
     "before:absolute before:-top-2.5 before:-inset-x-1.5 before:h-2.5 before:content-['']",
     tone === 'dark'
@@ -73,7 +73,7 @@ function menuClass(tone: MenuTone) {
 
 function menuItemClass(tone: MenuTone, current: boolean) {
   return cn(
-    'flex w-full items-center justify-between gap-4 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-[13px] outline-none transition-colors',
+    'flex w-full items-center justify-between gap-4 whitespace-nowrap rounded-sm px-2.5 py-2 text-left text-[13px] outline-none transition-colors',
     current ? 'font-semibold' : 'font-medium',
     tone === 'dark'
       ? cn('hover:bg-white/10 focus-visible:bg-white/10', current ? 'text-white' : 'text-slate-300')

@@ -116,7 +116,8 @@ describe('목록: body 포털, 현재 언어 ✓, 각 언어 자기 이름', () 
     const menu = screen.getByRole('menu');
     expect(menu.parentElement).toBe(document.body);
     expect(container.contains(menu)).toBe(false);
-    expect(menu).toHaveClass('fixed', 'w-max', 'p-1.5', 'rounded-xl', 'border', 'z-popover');
+    expect(menu).toHaveClass('fixed', 'w-max', 'p-1.5', 'rounded-lg', 'border', 'z-popover');
+    expect(menu).not.toHaveClass('rounded-xl');
     expect(menu.style.top).toBe('45px');
     expect(menu.style.right).toBe('122px');
     expect(button).toHaveAttribute('aria-expanded', 'true');
@@ -146,7 +147,7 @@ describe('목록: body 포털, 현재 언어 ✓, 각 언어 자기 이름', () 
     expect(within(current).getByText('check')).toHaveClass('material-symbols-outlined', '!text-[16px]');
     expect(within(other).queryByText('check')).toBeNull();
     expect(current).toHaveClass('font-semibold');
-    for (const item of items) expect(item).toHaveClass('whitespace-nowrap', 'gap-4', 'px-2.5', 'py-2', 'text-[13px]');
+    for (const item of items) expect(item).toHaveClass('whitespace-nowrap', 'gap-4', 'px-2.5', 'py-2', 'text-[13px]', 'rounded-sm');
   });
 });
 
