@@ -18,12 +18,15 @@ type LocaleControl = {
   locale: AppLocale;
   isLocaleReady: boolean;
   switchLocale: (next: AppLocale) => Promise<void>;
+  /** 받는 중인 전환이 있으면 취소(현재 언어 유지, 저장 안 함). 반환: 취소했으면 true */
+  cancelPendingSwitch: () => boolean;
 };
 
 const LocaleControlContext = createContext<LocaleControl>({
   locale: 'ko',
   isLocaleReady: true,
   switchLocale: async () => {},
+  cancelPendingSwitch: () => false,
 });
 
 export function useLocaleControl(): LocaleControl {
@@ -69,21 +72,30 @@ export function I18nProvider({ children, fixedLocale, fixedMessages, loadMessage
   );
   const appliedRef = useRef(applied.locale);
   const latestRef = useRef(0);
+  // 마지막 요청이 메시지를 받는 중인지(현재 언어 재선택을 취소로 처리할지 판단)
+  const pendingRef = useRef(false);
   const loaderRef = useRef(loadMessages);
 
   /** 반환: 이 요청이 마지막 요청인데 메시지 조각을 받지 못했으면 true */
   const applyLocale = useCallback(async (next: AppLocale, persist: boolean): Promise<boolean> => {
     const seq = ++latestRef.current;
     // [핵심] 이미 적용된 언어면 받지 않고 끝 — 앞서 걸린 다른 언어 요청은 순번이 낡아 버려진다
-    if (next === appliedRef.current) return false;
+    if (next === appliedRef.current) {
+      pendingRef.current = false;
+      return false;
+    }
+    pendingRef.current = true;
     let messages: Messages;
     try {
       messages = await loaderRef.current(next);
     } catch (error) {
       console.warn('[i18n] 메시지 조각을 받지 못해 이전 언어를 유지합니다.', error);
-      return seq === latestRef.current;
+      if (seq !== latestRef.current) return false;
+      pendingRef.current = false;
+      return true;
     }
     if (seq !== latestRef.current) return false;
+    pendingRef.current = false;
     appliedRef.current = next;
     setActiveLocale(next);
     if (persist) setStoredLocale(next);
@@ -102,6 +114,7 @@ export function I18nProvider({ children, fixedLocale, fixedMessages, loadMessage
     } else {
       // 목표가 적용 언어로 돌아오면 걸려 있던 요청을 무효화
       latestRef.current += 1;
+      pendingRef.current = false;
     }
   }, [target, fixedLocale, applyLocale]);
 
@@ -115,9 +128,22 @@ export function I18nProvider({ children, fixedLocale, fixedMessages, loadMessage
     await applyLocale(next, true);
   }, [applyLocale]);
 
+  // 받는 중인 전환이 있을 때 현재 언어를 다시 고르면: 순번을 올려 그 요청을 버린다(마지막 선택 = 현재 언어)
+  const cancelPendingSwitch = useCallback(() => {
+    if (!pendingRef.current) return false;
+    latestRef.current += 1;
+    pendingRef.current = false;
+    return true;
+  }, []);
+
   const control = useMemo<LocaleControl>(
-    () => ({ locale: applied.locale, isLocaleReady: applied.locale === target || applied.fallbackFor === target, switchLocale }),
-    [applied.locale, applied.fallbackFor, target, switchLocale],
+    () => ({
+      locale: applied.locale,
+      isLocaleReady: applied.locale === target || applied.fallbackFor === target,
+      switchLocale,
+      cancelPendingSwitch,
+    }),
+    [applied.locale, applied.fallbackFor, target, switchLocale, cancelPendingSwitch],
   );
 
   return (

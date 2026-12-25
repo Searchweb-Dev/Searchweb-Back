@@ -278,6 +278,42 @@ describe('항목 선택 (공개 화면 D-02 절차 유지)', () => {
     expect(navigateTo).toHaveBeenCalledWith('/login?error=true');
   });
 
+  test('English 선택 후 페이지가 바뀌기 전 메뉴를 다시 열어 한국어 → 대기 중인 이동 취소(저장값 시작 전으로 + 지금 주소로 다시 이동)', () => {
+    setPath('/?utm=x#features');
+    renderWithIntl(<LocaleSwitch variant="public-bar" />, { locale: 'ko' });
+    fireEvent.click(globe());
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'English' }));
+    expect(stored()).toBe('en');
+    expect(navigateTo).toHaveBeenLastCalledWith('/en?utm=x');
+    fireEvent.click(globe());
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '한국어' }));
+    expect(queryMenu()).toBeNull();
+    expect(stored()).toBeNull();
+    expect(navigateTo).toHaveBeenLastCalledWith('/?utm=x');
+    expect(navigateTo).toHaveBeenCalledTimes(2);
+    // 취소 뒤 한 번 더 한국어 = 대기 없음 → 닫기만
+    fireEvent.click(globe());
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '한국어' }));
+    expect(navigateTo).toHaveBeenCalledTimes(2);
+  });
+
+  test('뒤로 가기 캐시로 돌아온 화면(pageshow persisted)에서는 현재 언어 선택 = 닫기만', () => {
+    setPath('/');
+    renderWithIntl(<LocaleSwitch variant="public-bar" />, { locale: 'ko' });
+    fireEvent.click(globe());
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'English' }));
+    const event = new Event('pageshow') as Event & { persisted: boolean };
+    Object.defineProperty(event, 'persisted', { value: true });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    (navigateTo as jest.Mock).mockClear();
+    fireEvent.click(globe());
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '한국어' }));
+    expect(navigateTo).not.toHaveBeenCalled();
+    expect(stored()).toBe('en');
+  });
+
   test('키보드로 고르면(포커스가 목록 안) 닫힌 뒤 포커스는 버튼으로', () => {
     renderWithIntl(<LocaleSwitch variant="public-bar" isLight />, { locale: 'ko' });
     fireEvent.keyDown(globe(), { key: 'ArrowDown' });
@@ -363,6 +399,23 @@ describe('모바일 메뉴 패널: 현재 언어 알약 → 패널 안 목록', 
     expect(navigateTo).toHaveBeenCalledWith('/');
     // 메뉴 패널은 닫지 않는다(명세 2.2 표)
     expect(screen.getByText('Theme')).toBeInTheDocument();
+  });
+
+  test('한국어 선택 후 페이지가 바뀌기 전 알약을 다시 눌러 English(현재 언어) → 대기 중인 이동 취소(저장값 en 그대로 + 지금 주소로 다시 이동)', () => {
+    setPath('/en/login?error=true');
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'en');
+    const row = openPanel('en');
+    const pill = within(row).getByRole('button');
+    fireEvent.click(pill);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '한국어' }));
+    expect(stored()).toBe('ko');
+    expect(navigateTo).toHaveBeenLastCalledWith('/login?error=true');
+    fireEvent.click(pill);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'English' }));
+    expect(queryMenu()).toBeNull();
+    expect(stored()).toBe('en');
+    expect(navigateTo).toHaveBeenLastCalledWith('/en/login?error=true');
+    expect(navigateTo).toHaveBeenCalledTimes(2);
   });
 
   test('머리글 지구본도 모바일에서 그대로 보임(md:hidden 아님)', () => {

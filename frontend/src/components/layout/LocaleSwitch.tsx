@@ -14,7 +14,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { useLocaleControl } from '@/i18n/I18nProvider';
 import { publicPathFor, type AppLocale } from '@/i18n/config';
-import { setStoredLocale } from '@/i18n/localeStore';
+import { cancelPublicSwitch, startPublicSwitch } from '@/i18n/localeStore';
 import { navigateTo } from '@/i18n/navigation';
 
 const LOCALES: AppLocale[] = ['en', 'ko'];
@@ -53,8 +53,17 @@ export function publicDividerClass(isLight: boolean) {
 
 /** 공개 화면 전환: 저장 후 대응 주소로 이동(새 문서라 스크롤은 맨 위, # 미포함) */
 function switchPublicLocale(next: AppLocale) {
-  setStoredLocale(next);
+  startPublicSwitch(next);
   navigateTo(publicPathFor(window.location.pathname, next) + window.location.search);
+}
+
+/**
+ * 공개 화면에서 현재 언어를 다시 고름: 다른 언어로 이동이 대기 중이면 취소(저장값을 시작 전으로 되돌리고, 지금 주소로의 새 이동이 앞선 이동을 대체),
+ * 대기 없으면 아무것도 하지 않음(목록만 닫힘)
+ */
+function reselectPublicLocale(current: AppLocale) {
+  if (!cancelPublicSwitch()) return;
+  navigateTo(publicPathFor(window.location.pathname, current) + window.location.search);
 }
 
 /** 목록 색: 'dark' = 어두운 면(항상 다크), 'theme' = 라이트 + dark: 테마 규칙 */
@@ -123,6 +132,7 @@ function GlobeMenu({
   iconClass,
   tone,
   onPick,
+  onReselect,
 }: {
   locale: AppLocale;
   label: string;
@@ -131,6 +141,8 @@ function GlobeMenu({
   iconClass: string;
   tone: MenuTone;
   onPick: (code: AppLocale) => void;
+  /** 현재 언어(✓)를 고름: 대기 중인 전환이 있으면 취소, 없으면 아무것도 안 함(목록만 닫힘) */
+  onReselect: (code: AppLocale) => void;
 }) {
   const id = useId();
   const menuId = `${id}-menu`;
@@ -228,6 +240,7 @@ function GlobeMenu({
     const focusInMenu = !!menuRef.current?.contains(document.activeElement);
     close(focusInMenu);
     if (code !== locale) onPick(code);
+    else onReselect(code);
   };
 
   const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -315,6 +328,7 @@ function PanelSwitch({ locale, label }: { locale: AppLocale; label: string }) {
   const pick = (code: AppLocale) => {
     setOpen(false);
     if (code !== locale) switchPublicLocale(code);
+    else reselectPublicLocale(code);
   };
   return (
     <div>
@@ -378,7 +392,7 @@ type LocaleSwitchProps =
 export function LocaleSwitch(props: LocaleSwitchProps) {
   const t = useTranslations('common');
   const locale = useLocale() as AppLocale;
-  const { switchLocale } = useLocaleControl();
+  const { switchLocale, cancelPendingSwitch } = useLocaleControl();
   const label = t('language');
 
   if (props.variant === 'public-panel') {
@@ -396,6 +410,7 @@ export function LocaleSwitch(props: LocaleSwitchProps) {
         iconClass="!text-[18px]"
         tone={isLight ? 'theme' : 'dark'}
         onPick={switchPublicLocale}
+        onReselect={reselectPublicLocale}
       />
     );
   }
@@ -411,6 +426,9 @@ export function LocaleSwitch(props: LocaleSwitchProps) {
       tone="theme"
       onPick={(code) => {
         void switchLocale(code);
+      }}
+      onReselect={() => {
+        cancelPendingSwitch();
       }}
     />
   );

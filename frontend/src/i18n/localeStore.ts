@@ -61,9 +61,50 @@ export function rememberPublicLocale(screenLocale: AppLocale) {
   if (screenLocale === 'en') setStoredLocale('en');
 }
 
+// 공개 화면 언어 전환: 다른 언어 주소로 이동을 시작했고 아직 이 문서가 떠 있음 — 시작 전 저장 상태를 보관
+let publicSwitchPending: { stored: string | null; memory: AppLocale | null } | null = null;
+
+if (typeof window !== 'undefined') {
+  // 뒤로 가기 캐시로 되살아난 문서는 이동이 끝난 뒤이므로 대기 없음
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) publicSwitchPending = null;
+  });
+}
+
+function readStoredRaw(): string | null {
+  try {
+    return window.localStorage.getItem(LOCALE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** 공개 화면 전환 시작: 저장 전 상태를 기억한 뒤 저장(이동은 호출한 쪽) */
+export function startPublicSwitch(next: AppLocale) {
+  publicSwitchPending = { stored: readStoredRaw(), memory: memoryLocale };
+  setStoredLocale(next);
+}
+
+/** 대기 중인 공개 화면 전환이 있으면 저장 상태를 시작 전으로 되돌리고 true. 없으면 false */
+export function cancelPublicSwitch(): boolean {
+  const previous = publicSwitchPending;
+  if (!previous) return false;
+  publicSwitchPending = null;
+  try {
+    if (previous.stored === null) window.localStorage.removeItem(LOCALE_STORAGE_KEY);
+    else window.localStorage.setItem(LOCALE_STORAGE_KEY, previous.stored);
+  } catch {
+    // 저장소 차단: 메모리 값만 되돌림
+  }
+  memoryLocale = previous.memory;
+  notify();
+  return true;
+}
+
 /** 시험 전용 초기화 */
 export function resetLocaleStoreForTest() {
   memoryLocale = null;
   activeLocale = 'ko';
+  publicSwitchPending = null;
   listeners.clear();
 }

@@ -282,6 +282,64 @@ describe('로그인 후 전환 (AC-03c, D-05)', () => {
     expect(document.documentElement.lang).toBe('ko');
   });
 
+  test('메뉴로 English → 받는 중 메뉴를 다시 열어 한국어 → 대기 중인 전환 취소(받은 뒤에도 한국어, 저장 안 함)', async () => {
+    const en = deferred();
+    const loader = jest.fn((l: AppLocale) => (l === 'en' ? en.promise : Promise.resolve(koMessages)));
+    renderSwitching(loader);
+    pickLocale('English');
+    expect(screen.queryByRole('menu')).toBeNull();
+    pickLocale('한국어');
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    await act(async () => {
+      en.resolve(enMessages);
+    });
+
+    expect(screen.getByTestId('label').textContent).toBe('메뉴 닫기');
+    expect(screen.getByRole('button', { name: '언어' })).toBeInTheDocument();
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull();
+    expect(document.documentElement.lang).toBe('ko');
+    expect(getActiveLocale()).toBe('ko');
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    // 취소 뒤 다시 English를 고르면 정상 전환
+    const again = deferred();
+    loader.mockImplementation((l: AppLocale) => (l === 'en' ? again.promise : Promise.resolve(koMessages)));
+    pickLocale('English');
+    await act(async () => {
+      again.resolve(enMessages);
+    });
+    expect(screen.getByTestId('label').textContent).toBe('Close menu');
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
+  });
+
+  test('대기 중인 전환이 없을 때 현재 언어(한국어)를 고르면 목록만 닫힘(받기·저장·다시 그림 없음)', async () => {
+    const loader = jest.fn((l: AppLocale) => Promise.resolve(l === 'en' ? enMessages : koMessages));
+    renderSwitching(loader);
+    const label = screen.getByTestId('label');
+    pickLocale('한국어');
+    await act(async () => {});
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(loader).not.toHaveBeenCalled();
+    expect(screen.getByTestId('label')).toBe(label);
+    expect(label.textContent).toBe('메뉴 닫기');
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull();
+    expect(document.documentElement.lang).toBe('ko');
+  });
+
+  test('영어로 전환이 끝난 뒤 English(현재 언어)를 고르면 목록만 닫힘(저장값 en 유지)', async () => {
+    const loader = jest.fn((l: AppLocale) => Promise.resolve(l === 'en' ? enMessages : koMessages));
+    renderSwitching(loader);
+    pickLocale('English');
+    await act(async () => {});
+    expect(screen.getByTestId('label').textContent).toBe('Close menu');
+    pickLocale('English');
+    await act(async () => {});
+    expect(loader).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('label').textContent).toBe('Close menu');
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
+  });
+
   test('조각 받기 실패 → 이전 언어 유지, 저장 안 함', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     renderSwitching((l) => (l === 'en' ? Promise.reject(new Error('chunk')) : Promise.resolve(koMessages)));
@@ -367,6 +425,31 @@ describe('영어 메시지 첫 로드 실패', () => {
     expect(document.documentElement.lang).toBe('en');
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
     expect(mounts).toBe(1);
+    warn.mockRestore();
+  });
+
+  test('첫 로드 실패로 한국어 대체 표시 중 English 재시도를 받는 동안 한국어를 고르면 재시도 취소(한국어 유지, 저장값 en 그대로)', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'en');
+    const retry = deferred();
+    let calls = 0;
+    renderSwitching((l) => {
+      if (l === 'ko') return Promise.resolve(koMessages);
+      calls += 1;
+      return calls === 1 ? Promise.reject(new Error('chunk')) : retry.promise;
+    });
+    await act(async () => {});
+    expect(screen.getByTestId('label').textContent).toBe('메뉴 닫기');
+
+    pickLocale('English');
+    pickLocale('한국어');
+    await act(async () => {
+      retry.resolve(enMessages);
+    });
+    expect(calls).toBe(2);
+    expect(screen.getByTestId('label').textContent).toBe('메뉴 닫기');
+    expect(document.documentElement.lang).toBe('ko');
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
     warn.mockRestore();
   });
 });
