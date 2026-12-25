@@ -28,7 +28,7 @@ export function FolderCard({ folder, color, variant = 'default' }: FolderCardPro
   const name = useFolderDisplayName()(folder);
   const tFolder = useTranslations('folder');
   const locale = useLocale();
-  // D-1(AC-12a ①②): 영어의 시스템 미분류 이름은 서비스 문구("Unsorted")라 말줄임하지 않는다.
+  // AC-12a ①②: 영어의 시스템 미분류 이름은 서비스 문구("Unsorted")라 말줄임하지 않는다.
   // 이름 칸 폭 기준으로 좁을 때만 글자를 줄이고(넓으면 기존 11.5px) 줄바꿈을 허용한다.
   // 한국어는 저장 이름(사용자가 바꿀 수 있는 데이터)이라 기존 truncate 그대로.
   const isServiceName = locale === 'en' && folder.folderType === FOLDER_TYPE.UNORGANIZED;

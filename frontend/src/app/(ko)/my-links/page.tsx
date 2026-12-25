@@ -402,7 +402,7 @@ export default function MyLinksPage() {
   ]);
 
   // 헤더 메시지 생성
-  // - en만 메시지(ICU 복수형). ko는 기존 리터럴 출력 그대로(구현 리뷰 1회차 R5)
+  // - en만 메시지(ICU 복수형). ko는 기존 리터럴 출력 그대로
   let headerLabel = '';
   if (locale === 'en') {
     const folders = searchResultFolderCount;

@@ -347,7 +347,7 @@ export function WeekSummaryView({ result }: { result: WeekSummaryResult | null }
     );
   }
   // 이름 · 아이콘 · 값 · 단위 (인계서 §3.3). 값 20/800, 단위 12/600 muted, 글자형 값 15/800.
-  // D-11·디자인 R-02: 영어도 값 칸에는 숫자만, 단위 칸에만 메시지(복수형). 요일 이름은 언어별(en 3글자 약어).
+  // D-11: 영어도 값 칸에는 숫자만, 단위 칸에만 메시지(복수형). 요일 이름은 언어별(en 3글자 약어).
   const busiest = t('weekSummary.busiest');
   const items: { key: string; label: string; icon: string; value: string; unit?: string; text?: boolean }[] = [
     { key: 'total', label: t('weekSummary.total'), icon: 'bookmark', value: formatNumber(result.total, locale), unit: t('weekSummary.linkUnit', { count: result.total }) },
