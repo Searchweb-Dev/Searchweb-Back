@@ -120,7 +120,7 @@ describe('언어 결정 전 로딩 (AC-01f)', () => {
   });
 });
 
-describe('로그인 이동 언어 (AC-01e, 기획 P-02)', () => {
+describe('로그인 이동 언어 (AC-01e)', () => {
   test('영어 조각이 늦어도 인증 실패 즉시 /en/login (목표 언어 기준)', () => {
     setBrowserLanguages(['en-US']);
     setAuth({ isInitializing: false, isAuthenticated: false });

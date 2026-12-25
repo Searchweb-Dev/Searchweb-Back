@@ -162,7 +162,7 @@ describe('/en 영어 메타 (AC-05a~c)', () => {
 describe('/en/login 영어 메타', () => {
   const m = enLoginMetadata as Metadata & { openGraph: Record<string, unknown> };
 
-  test('한글 0건, noindex·follow, canonical /en/login, hreflang 없음(기획 R-03), og:locale en_US', () => {
+  test('한글 0건, noindex·follow, canonical /en/login, hreflang 없음, og:locale en_US', () => {
     expect(JSON.stringify(m)).not.toMatch(HANGUL);
     expect(m.robots).toEqual({ index: false, follow: true });
     expect(m.alternates).toEqual({ canonical: `${SITE}/en/login` });

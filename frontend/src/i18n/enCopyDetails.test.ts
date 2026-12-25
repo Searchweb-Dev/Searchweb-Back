@@ -1,7 +1,7 @@
 /**
- * 구현 리뷰 1회차 영어 문구 반영 시험 (R1~R4)
+ * 영어 문구 세부 표기 시험 (월간 검색 요약 복수형·고정 문구)
  * - 영어 문구만 바뀌고 한국어 값은 그대로
- * - R1 월간 검색 요약: ICU 인자·복수형 유지, 1 link / 1 day 단수
+ * - 월간 검색 요약: ICU 인자·복수형 유지, 1 link / 1 day 단수
  */
 import { createTranslator } from 'next-intl';
 import { enMessages } from './messages/en';
@@ -12,7 +12,7 @@ function searchMonth(locale: 'en' | 'ko', total: number, days: number) {
   return t.markup('searchMonth', { query: '‘guide’', total, days, num: (chunks) => `[${chunks}]` });
 }
 
-describe('R1 calendar.searchMonth', () => {
+describe('calendar.searchMonth 복수형', () => {
   test('복수: {query}: N links on N days this month', () => {
     expect(searchMonth('en', 9, 8)).toBe('‘guide’: [9 links] on [8 days] this month');
   });
@@ -29,17 +29,17 @@ describe('R1 calendar.searchMonth', () => {
   });
 });
 
-describe('R2~R4 고정 문구', () => {
-  test('R2 dashboard.redirecting', () => {
+describe('고정 문구', () => {
+  test('dashboard.redirecting', () => {
     expect(enMessages.dashboard.redirecting).toBe('Taking you to the login page…');
     expect(koMessages.dashboard.redirecting).toBe('로그인 화면으로 이동합니다…');
   });
-  test('R3 landing.badge', () => {
+  test('landing.badge', () => {
     expect(enMessages.landing.badge).toBe('ReLink beta: the smartest way to bookmark');
     expect(koMessages.landing.badge).toBe('지금 가장 스마트한 북마크, ReLink 베타서비스');
   });
   // 요청 문구 "Try loading more again"(22자)은 명세 3.1 작은 버튼 상한 20자를 넘어 가장 가까운 상한 안 문구로 함
-  test('R4 calendar.retryMore (작은 버튼 20자 이하)', () => {
+  test('calendar.retryMore (작은 버튼 20자 이하)', () => {
     expect(enMessages.calendar.retryMore).toBe('Try loading more');
     expect(enMessages.calendar.retryMore.length).toBeLessThanOrEqual(20);
     expect(koMessages.calendar.retryMore).toBe('추가 조회 다시 시도');

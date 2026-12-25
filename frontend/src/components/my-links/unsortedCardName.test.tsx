@@ -1,5 +1,5 @@
 /**
- * 내부 QA 디자인 필수 결함 D-1 시험 (AC-12a ①②)
+ * 미분류 폴더 카드 이름 표시 시험 (AC-12a ①②)
  * - 영어 화면의 시스템 미분류 폴더 카드 이름(서비스 문구 "Unsorted"): 말줄임(truncate) 없음, 줄바꿈 허용, 좁은 폭에서 글자 축소
  * - 사용자 폴더 카드(같은 이름 "Unsorted" 포함)는 truncate 유지
  * - 한국어 화면: 미분류 이름은 저장 이름(사용자가 바꿀 수 있는 데이터)이라 기존 truncate 그대로 → 렌더 무변경
@@ -86,7 +86,7 @@ function cardName(folder: FolderResponse, variant: 'default' | 'popup', locale: 
   return info;
 }
 
-describe('D-1 영어 시스템 미분류 카드 이름 (서비스 문구, 말줄임 금지)', () => {
+describe('영어 시스템 미분류 카드 이름 (서비스 문구, 말줄임 금지)', () => {
   test.each(['default', 'popup'] as const)('en %s: Unsorted, truncate 없음·줄바꿈 허용·좁은 폭 글자 축소', (variant) => {
     const n = cardName(SYSTEM, variant, 'en');
     expect(n.text).toBe('Unsorted');
@@ -108,7 +108,7 @@ describe('D-1 영어 시스템 미분류 카드 이름 (서비스 문구, 말줄
   });
 });
 
-describe('D-1 한국어 화면 무변경', () => {
+describe('미분류 카드 이름 한국어 화면 무변경', () => {
   test.each(['default', 'popup'] as const)('ko %s: 미분류 카드는 저장 이름·사용자 폴더와 같은 클래스(truncate)', (variant) => {
     const sys = cardName(SYSTEM, variant, 'ko');
     const user = cardName(make(1, 'Work'), variant, 'ko');

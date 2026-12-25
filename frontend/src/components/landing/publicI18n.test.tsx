@@ -311,7 +311,7 @@ function enPath(path: string) {
   return path === '/' ? '/en' : `/en${path}`;
 }
 
-describe('진입 저장 지점 8곳 (D-07, AC-01d, 기획 P-01)', () => {
+describe('진입 저장 지점 8곳 (D-07, AC-01d)', () => {
   test('저장 지점은 8곳', () => {
     expect(savePoints).toHaveLength(8);
   });

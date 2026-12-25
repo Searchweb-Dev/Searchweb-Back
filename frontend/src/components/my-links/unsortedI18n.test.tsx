@@ -158,7 +158,7 @@ describe('내 링크 화면 (AC-08a·08b)', () => {
   });
 });
 
-describe('내 링크 결과 문구 복수형 (구현 리뷰 1회차 R5) — en만 메시지, ko는 기존 리터럴 그대로', () => {
+describe('내 링크 결과 문구 복수형 — en만 메시지, ko는 기존 리터럴 그대로', () => {
   type Case = { name: string; store: Partial<ReturnType<typeof useFolderStore.getState>>; matched: number[]; en: string; ko: string };
   const cases: Case[] = [
     { name: '미분류 필터 단수', store: { unorganizedFilter: true }, matched: [], en: 'Unsorted: 1 folder found', ko: 'Unorganized: 1 folders found' },

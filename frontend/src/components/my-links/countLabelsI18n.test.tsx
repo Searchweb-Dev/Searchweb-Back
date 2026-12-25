@@ -1,7 +1,7 @@
 /**
- * 내부 QA 1회차 영어 표기 수정 시험 (R-01·R-02, 명세 2.4·2.5)
- * - R-01 링크 패널 머리 개수: en `1 link`/`5 links`(폴더 카드와 같은 소문자·복수형), ko 기존 `N Links` 그대로
- * - R-02 링크 이동 대화상자 개수: en `1 item`/`2 items`, ko 기존 `N items` 그대로
+ * 영어 개수 표기 시험 (명세 2.4·2.5)
+ * - 링크 패널 머리 개수: en `1 link`/`5 links`(폴더 카드와 같은 소문자·복수형), ko 기존 `N Links` 그대로
+ * - 링크 이동 대화상자 개수: en `1 item`/`2 items`, ko 기존 `N items` 그대로
  * - 같은 종류: 폴더 카드 개수 en `1 link`/`5 links`(고정·팝업 모두), ko 기존 `N Links`(고정)·`N links`(팝업) 그대로
  */
 import React from 'react';
@@ -107,7 +107,7 @@ function openMoveDialog(n: number) {
   return title.nextElementSibling?.textContent;
 }
 
-describe('R-01 링크 패널 머리 개수', () => {
+describe('링크 패널 머리 개수', () => {
   test.each([
     [1, '1 link'],
     [5, '5 links'],
@@ -134,7 +134,7 @@ describe('R-01 링크 패널 머리 개수', () => {
   });
 });
 
-describe('R-02 링크 이동 대화상자 개수', () => {
+describe('링크 이동 대화상자 개수', () => {
   test('en: 1 item / 2 items', async () => {
     withLinks(3);
     const first = renderUi(<RightPanel />, 'en');
@@ -160,7 +160,7 @@ describe('R-02 링크 이동 대화상자 개수', () => {
   });
 });
 
-describe('폴더 카드 개수 (R-01과 같은 표기)', () => {
+describe('폴더 카드 개수 (링크 패널 머리와 같은 표기)', () => {
   function cardCount(folder: FolderResponse, variant: 'default' | 'popup', locale: AppLocale) {
     const view = renderUi(<FolderCard folder={folder} variant={variant} />, locale);
     const text = within(view.container).getByRole('heading', { level: 4 }).nextElementSibling?.textContent;

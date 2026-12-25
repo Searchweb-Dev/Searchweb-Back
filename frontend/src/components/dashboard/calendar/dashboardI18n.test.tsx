@@ -333,13 +333,13 @@ describe('영어 검색 (S3, +N more days)', () => {
     expect(within(jump).getAllByTestId('search-jump')[0]).toHaveTextContent('Fri, Nov 202 links');
     expect(within(jump).getByTestId('search-jump-more')).toHaveTextContent('+2 more days');
     expect(within(jump).getByRole('button', { name: 'Clear search' })).toBeInTheDocument();
-    // 내부 QA R-03: 목록 머리도 요약 줄과 같은 둥근 따옴표(‘ ’)
+    // 목록 머리도 요약 줄과 같은 둥근 따옴표(‘ ’)
     expect(screen.getByText('Titles containing ‘guide’')).toBeInTheDocument();
     expect(screen.queryByText("Titles containing 'guide'")).toBeNull();
     expectNoHangul(container);
   });
 
-  test('내부 QA R-03 ko: 목록 머리 기존 곧은 따옴표 그대로', async () => {
+  test('ko: 목록 머리 기존 곧은 따옴표 그대로', async () => {
     route(okHandlers({
       '/summary': (url) => (url.includes('query=') ? summaryFrom(SEARCH_COUNTS)(url) : summaryFrom(COUNTS)(url)),
       '/links': () => ({ date: '2026-11-22', totalCount: 0, hostsAvailable: true, nextCursor: null, hasMore: false, items: [] }),
