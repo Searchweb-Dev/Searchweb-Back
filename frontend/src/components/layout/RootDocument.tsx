@@ -30,6 +30,8 @@ interface RootDocumentProps {
   /** (en) 루트처럼 주소로 언어가 고정된 경우 */
   fixedLocale?: AppLocale;
   fixedMessages?: Messages;
+  /** 고정 영어 루트의 서버 오류 영어 문구 표 */
+  fixedApiErrors?: Readonly<Record<string, string>>;
   children: React.ReactNode;
 }
 
@@ -38,7 +40,7 @@ interface RootDocumentProps {
  * - 기존 루트 레이아웃의 html·글꼴·GTM·provider 묶음을 그대로 옮기고 lang과 언어 모드만 받는다.
  * - head 인라인 스크립트가 첫 그리기 전에 언어 주소 이동·html lang을 처리한다.
  */
-export function RootDocument({ lang, fixedLocale, fixedMessages, children }: RootDocumentProps) {
+export function RootDocument({ lang, fixedLocale, fixedMessages, fixedApiErrors, children }: RootDocumentProps) {
   return (
     <html lang={lang} suppressHydrationWarning>
       {/* 루트 레이아웃 전용 문서 골격(app 루트 레이아웃 두 곳에서만 사용) */}
@@ -56,7 +58,7 @@ export function RootDocument({ lang, fixedLocale, fixedMessages, children }: Roo
           enableSystem
           disableTransitionOnChange
         >
-          <I18nProvider fixedLocale={fixedLocale} fixedMessages={fixedMessages}>
+          <I18nProvider fixedLocale={fixedLocale} fixedMessages={fixedMessages} fixedApiErrors={fixedApiErrors}>
             <QueryProvider>
               <AuthProvider>
                 <AppLayout>

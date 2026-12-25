@@ -19,7 +19,6 @@ import dashboard from './dashboard.json';
 import calendar from './calendar.json';
 import errors from './errors.json';
 import apiErrors from '../../api-errors.en.json';
-import { registerEnglishApiErrors } from '../../apiErrors';
 
 export const enMessages = {
   common,
@@ -40,5 +39,9 @@ export const enMessages = {
   errors,
 };
 
-// 서버 오류 영어 문구 표 등록 (설계 5절) — 영어 조각과 함께 받아 첫 번들에 넣지 않는다.
-registerEnglishApiErrors(apiErrors, errors.default);
+/**
+ * 서버 오류 영어 문구 표 (설계 5절) — 영어 조각과 함께 받아 첫 번들에 넣지 않는다.
+ * 등록은 부수 효과 없이 쓰는 쪽이 명시적으로 한다: 조각을 받는 loadMessages('en'),
+ * 고정 영어 루트는 서버 레이아웃이 props로 넘겨 I18nProvider가 등록한다.
+ */
+export const enApiErrors: Readonly<Record<string, string>> = apiErrors;

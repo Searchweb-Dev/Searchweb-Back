@@ -15,7 +15,7 @@ import { resetLocaleStoreForTest, setActiveLocale } from './localeStore';
 import { translateApiError } from './apiErrors';
 import apiErrorsEn from './api-errors.en.json';
 import { enMessages } from './messages/en';
-import { koMessages } from './messages';
+import { koMessages, loadMessages } from './messages';
 
 /** 명세 v0.2.1 부록 A 영어 문구(34개) + 화면이 만드는 AUTH_EXPIRED(설계 5절) */
 const SPEC_EN: Record<string, string> = {
@@ -59,6 +59,8 @@ const EN_DEFAULT = 'Something went wrong. Please try again in a moment.';
 const KO_DEFAULT = '요청 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
 const HANGUL = /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7A3]/;
 
+// 영어 문구 표는 영어 조각을 받을 때 등록된다(모듈 부수 효과 아님)
+beforeAll(async () => { await loadMessages('en'); });
 beforeEach(() => resetLocaleStoreForTest());
 
 describe('영어 문구 표 (AC-07a)', () => {

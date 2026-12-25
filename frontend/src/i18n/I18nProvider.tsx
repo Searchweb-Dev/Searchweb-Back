@@ -13,6 +13,7 @@ import { usePathname } from 'next/navigation';
 import { localeFromPublicPath, TIME_ZONE, type AppLocale } from './config';
 import { koMessages, loadMessages as defaultLoadMessages, type Messages } from './messages';
 import { getClientLocaleSnapshot, setActiveLocale, setStoredLocale, subscribeLocale } from './localeStore';
+import { registerEnglishApiErrors } from './apiErrors';
 
 type LocaleControl = {
   locale: AppLocale;
@@ -57,11 +58,13 @@ interface I18nProviderProps {
   /** (en) 루트처럼 주소로 언어가 고정된 경우 */
   fixedLocale?: AppLocale;
   fixedMessages?: Messages;
+  /** 고정 영어 루트의 서버 오류 영어 문구 표(서버 레이아웃이 넘김 — 브라우저는 영어 조각을 받지 않으므로) */
+  fixedApiErrors?: Readonly<Record<string, string>>;
   /** 시험용 메시지 받기 함수 주입 */
   loadMessages?: (locale: AppLocale) => Promise<Messages>;
 }
 
-export function I18nProvider({ children, fixedLocale, fixedMessages, loadMessages = defaultLoadMessages }: I18nProviderProps) {
+export function I18nProvider({ children, fixedLocale, fixedMessages, fixedApiErrors, loadMessages = defaultLoadMessages }: I18nProviderProps) {
   const pathname = usePathname();
   const clientLocale = useSyncExternalStore(subscribeLocale, getClientLocaleSnapshot, serverSnapshot);
   const target: AppLocale = fixedLocale ?? localeFromPublicPath(pathname ?? '/') ?? clientLocale;
@@ -117,6 +120,13 @@ export function I18nProvider({ children, fixedLocale, fixedMessages, loadMessage
       pendingRef.current = false;
     }
   }, [target, fixedLocale, applyLocale]);
+
+  // 고정 영어 루트: 서버 오류 영어 문구 표를 영어 적용 전에 등록(조각을 받지 않아 loadMessages 등록을 거치지 않는다)
+  useIsomorphicLayoutEffect(() => {
+    if (fixedLocale === 'en' && fixedApiErrors && fixedMessages) {
+      registerEnglishApiErrors(fixedApiErrors, fixedMessages.errors.default);
+    }
+  }, [fixedLocale, fixedApiErrors, fixedMessages]);
 
   // 적용 언어를 html lang·React 밖 상태에 반영
   useIsomorphicLayoutEffect(() => {

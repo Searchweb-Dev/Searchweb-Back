@@ -3,6 +3,7 @@
  * - 한국어는 첫 번들에 포함, 영어는 별도 조각(import())으로 영어일 때만 받는다.
  */
 import type { AppLocale } from '../config';
+import { registerEnglishApiErrors } from '../apiErrors';
 import common from './ko/common.json';
 import layout from './ko/layout.json';
 import authCallback from './ko/authCallback.json';
@@ -45,6 +46,8 @@ export type Messages = typeof koMessages;
 export async function loadMessages(locale: AppLocale): Promise<Messages> {
   if (locale === 'en') {
     const mod = await import('./en');
+    // 서버 오류 영어 문구 표 등록(설계 5절) — 영어 메시지를 적용하기 전에 함께 준비한다
+    registerEnglishApiErrors(mod.enApiErrors, mod.enMessages.errors.default);
     return mod.enMessages;
   }
   return koMessages;
