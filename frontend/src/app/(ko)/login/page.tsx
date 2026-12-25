@@ -274,7 +274,7 @@ export default function LoginPage() {
               {/* Enhanced Google Sign In Button */}
               <button 
                 type="button" 
-                onClick={startGoogleLogin} 
+                onClick={startGoogleLogin}
                 className="group relative mb-6 flex h-[42px] w-[260px] max-w-full mx-auto items-center justify-center gap-2 rounded-lg border border-white/20 bg-gradient-to-br from-primary via-violet-500 to-indigo-600 text-white shadow-[0_8px_16px_-6px_rgba(109,40,217,0.5)] transition-all hover:scale-[1.01] hover:brightness-110 active:scale-[0.99]"
               >
                 <div className="flex h-5 w-5 items-center justify-center rounded-full bg-white p-1 shadow-sm">
@@ -391,7 +391,7 @@ export default function LoginPage() {
               <div className="relative z-10">
                 <button 
                   type="button" 
-                  onClick={startGoogleLogin} 
+                  onClick={startGoogleLogin}
                   className="group relative mb-6 flex h-[48px] w-full items-center justify-center gap-3 rounded-xl border border-white/20 bg-gradient-to-br from-primary via-violet-500 to-indigo-600 text-white shadow-[0_8px_20px_-6px_rgba(109,40,217,0.6)] transition-all hover:scale-[1.02] active:scale-[0.98]"
                 >
                   <div className="flex h-[22px] w-[22px] items-center justify-center rounded-full bg-white p-1 shadow-sm">
