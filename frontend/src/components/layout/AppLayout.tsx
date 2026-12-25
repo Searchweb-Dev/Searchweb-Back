@@ -7,15 +7,18 @@ import { useUIStore } from "@/lib/store/uiStore";
 
 import { MobileBottomNavBar } from "@/components/layout/MobileBottomNavBar";
 import { isPublicPath } from "@/lib/config/publicRoutes";
+import { isLandingPath } from "@/i18n/config";
+import { documentTitleKeyFor, useDocumentTitle } from "@/lib/hooks/useDocumentTitle";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   
   const mobileSidebarOpen = useUIStore((s) => s.mobileSidebarOpen);
   const toggleMobileSidebar = useUIStore((s) => s.toggleMobileSidebar);
+  useDocumentTitle(documentTitleKeyFor(pathname));
 
   if (isPublicPath(pathname)) {
-    if (pathname === "/") {
+    if (isLandingPath(pathname)) {
       return (
         <>
           {children}

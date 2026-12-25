@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { buildGoogleFaviconUrl } from '@/lib/utils/favicon';
 import type { CalendarDayFolders, CalendarLinkItem } from '@/lib/types/calendar';
-import { type DateKey, koreanDate, koreanShortDate, kstTime, parseDateKey } from '@/lib/calendar/kstDate';
+import { type DateKey, kstTime } from '@/lib/calendar/kstDate';
+import { formatDateKey, formatNumber } from '@/i18n/format';
+import { useTranslations } from 'next-intl';
+import { useCalendarI18n } from './calendarI18n';
 import { displayQuery } from '@/lib/calendar/searchSummary';
 import { FOCUS_RING, Notice, SMALL_BUTTON, TEXT_FAINT, TEXT_MUTED, TEXT_SUB } from './ui';
 
@@ -19,10 +22,11 @@ function Spinner({ label }: { label: string }) {
   );
 }
 
-function RetryButton({ onClick, label = '다시 시도', disabled }: { onClick: () => void; label?: string; disabled?: boolean }) {
+function RetryButton({ onClick, label, disabled }: { onClick: () => void; label?: string; disabled?: boolean }) {
+  const tCommon = useTranslations('common');
   return (
     <button type="button" onClick={onClick} disabled={disabled} className={SMALL_BUTTON}>
-      {label}
+      {label ?? tCommon('retry')}
     </button>
   );
 }
@@ -40,8 +44,8 @@ function EmptyState({ icon, testId, children, action }: { icon: string; testId: 
 
 /** 작업99 A안: 검색 결과 날짜 바로가기 입력(이미 받은 기간 집계로 계산, 최신순) */
 export interface SearchJump {
-  /** '이 달' | '이 주' */
-  scope: string;
+  /** 표시 기간 단위(이 달 / 이 주) */
+  scope: 'month' | 'week';
   days: { date: DateKey; count: number }[];
   /** 검색어·기간·선택 날짜가 바뀌면 펼침을 접힌 상태로 되돌리는 키(인계서 v1.3 §3) */
   resetKey: string;
@@ -53,7 +57,7 @@ export const JUMP_LIMIT = 6;
 
 /** 선택 날짜 0건 + 기간 결과 ≥ 1 (인계서 v1.3-search §0.1③④·§3) */
 function SearchJumpEmpty({ date, query, jump, onClearQuery }: { date: DateKey; query: string; jump: SearchJump; onClearQuery: () => void }) {
-  const { m, d } = parseDateKey(date);
+  const { t, locale } = useCalendarI18n();
   const [expanded, setExpanded] = useState(false);
   const [prevKey, setPrevKey] = useState(jump.resetKey);
   if (prevKey !== jump.resetKey) { setPrevKey(jump.resetKey); setExpanded(false); }
@@ -64,29 +68,29 @@ function SearchJumpEmpty({ date, query, jump, onClearQuery }: { date: DateKey; q
     <div data-testid="list-search-jump" className="flex flex-col items-center gap-2 px-3.5 py-7 text-center">
       <span aria-hidden="true" className={cn('material-symbols-outlined text-[28px]!', TEXT_FAINT)}>search_off</span>
       <strong className="max-w-full text-[14px] font-bold leading-5 text-text-main break-words">
-        {m}월 {d}일에는 {displayQuery(query)} 검색 결과가 없습니다
+        {t('noResultsOnDate', { date: formatDateKey(date, 'monthDay', locale), query: displayQuery(query) })}
       </strong>
       {/* 작업101: 검색 결과 없음 안내는 가격(margin-top) 5로 다시 수정. */}
-      <span className={cn('mt-5 text-[12px] leading-4', TEXT_SUB)}>{jump.scope} 결과가 있는 날짜 (최신순)</span>
+      <span className={cn('mt-5 text-[12px] leading-4', TEXT_SUB)}>{t('jumpDates', { scope: jump.scope })}</span>
       <div data-testid="search-jump-list" data-expanded={expanded || undefined}
         className={cn('mb-1 flex max-w-full flex-wrap justify-center gap-1.5', expanded && 'dash-scroll max-h-[108px] overflow-y-auto')}>
         {shown.map((j) => (
           <button key={j.date} type="button" data-testid="search-jump" onClick={() => jump.onPick(j.date)}
             className={cn('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-zinc-300 bg-white px-2.5 text-[12px] font-semibold leading-4 text-text-main hover:border-violet-600 hover:bg-violet-50 dark:border-white/[0.16] dark:bg-card-dark dark:hover:border-violet-400 dark:hover:bg-violet-600/[0.18]', FOCUS_RING)}>
-            <span>{koreanShortDate(j.date)}</span>
+            <span>{formatDateKey(j.date, 'listHeader', locale)}</span>
             <span className="h-[18px] min-w-[18px] rounded-full bg-violet-600 px-1.5 text-[11px] font-bold leading-[18px] text-white tabular-nums">
-              {j.count.toLocaleString('ko-KR')}건
+              {t('linkCount', { count: j.count })}
             </span>
           </button>
         ))}
         {overflow && (
           <button type="button" data-testid="search-jump-more" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}
             className={cn('min-h-8 rounded-sm px-1 text-[11px] font-semibold leading-4 text-violet-700 underline dark:text-violet-300', FOCUS_RING)}>
-            {expanded ? '접기' : `+${rest.toLocaleString('ko-KR')}일 더 보기`}
+            {expanded ? t('showLess') : t('moreDays', { count: rest })}
           </button>
         )}
       </div>
-      <RetryButton onClick={onClearQuery} label="검색어 지우기" />
+      <RetryButton onClick={onClearQuery} label={t('clearSearch')} />
     </div>
   );
 }
@@ -100,6 +104,8 @@ export function FolderChips(props: {
   retrying: boolean;
 }) {
   const { status, data, selected, onSelect, onRetry, retrying } = props;
+  const { t, locale } = useCalendarI18n();
+  const tFolder = useTranslations('folder');
   if (status === 'loading') {
     return (
       <div data-testid="chips-loading" className="flex gap-1.5" aria-hidden="true">
@@ -109,12 +115,12 @@ export function FolderChips(props: {
     );
   }
   if (status === 'forbidden') {
-    return <Notice tone="forbidden" testId="chips-forbidden">폴더별 개수를 표시할 권한이 없습니다.</Notice>;
+    return <Notice tone="forbidden" testId="chips-forbidden">{t('chipsForbidden')}</Notice>;
   }
   if (status === 'error') {
     return (
       <Notice tone="error" testId="chips-error" action={<RetryButton onClick={onRetry} disabled={retrying} />}>
-        폴더별 개수를 불러오지 못했습니다
+        {t('chipsError')}
       </Notice>
     );
   }
@@ -144,13 +150,14 @@ export function FolderChips(props: {
       <span className={cn(
         'inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-[5px] pt-px text-[11px] font-bold leading-[11px] tabular-nums',
         active ? 'bg-violet-600 text-white' : 'bg-black/[0.07] dark:bg-white/12 dark:text-[#a5b1c2]',
-      )}>{count.toLocaleString('ko-KR')}</span>
+      )}>{formatNumber(count, locale)}</span>
     </button>
   );
   return (
-    <div data-testid="chips" role="group" aria-label="폴더 필터" className="flex min-w-0 max-h-16 flex-wrap gap-1.5 overflow-y-auto pr-1">
-      {chip('all', '전체', data.totalCount, selected === null, () => onSelect(null))}
-      {data.folders.map((f) => chip(String(f.folderId), f.folderType === 'UNORGANIZED' ? '미분류' : f.folderName, f.count,
+    <div data-testid="chips" role="group" aria-label={t('folderFilter')} className="flex min-w-0 max-h-16 flex-wrap gap-1.5 overflow-y-auto pr-1">
+      {chip('all', t('allFolders'), data.totalCount, selected === null, () => onSelect(null))}
+      {/* 미분류 표시명: ko는 기존 '미분류' 그대로, en은 Unsorted (명세 2.7절) */}
+      {data.folders.map((f) => chip(String(f.folderId), f.folderType === 'UNORGANIZED' ? tFolder('unsorted') : f.folderName, f.count,
         selected === f.folderId, () => onSelect(f.folderId)))}
     </div>
   );
@@ -176,6 +183,8 @@ function CardSiteIcon({ host, faviconUrl }: { host: string | null; faviconUrl: s
 }
 
 export function LinkCard({ item, onOpen, showFolder = true }: { item: CalendarLinkItem; onOpen: (id: number) => void; showFolder?: boolean }) {
+  const { t } = useCalendarI18n();
+  const tFolder = useTranslations('folder');
   const [expanded, setExpanded] = useState(false);
   const tags = expanded ? item.tags : item.tags.slice(0, 3);
   const hidden = item.tags.length - 3;
@@ -193,7 +202,7 @@ export function LinkCard({ item, onOpen, showFolder = true }: { item: CalendarLi
         href={item.url}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`${title} (새 탭에서 열기)`}
+        aria-label={t('openInNewTab', { title })}
         onClick={() => onOpen(item.bookmarkId)}
         data-testid="card-link"
         className="flex items-start gap-2.5 rounded-lg outline-none after:absolute after:inset-0 after:rounded-lg after:content-['']"
@@ -210,7 +219,7 @@ export function LinkCard({ item, onOpen, showFolder = true }: { item: CalendarLi
         <div className="pl-[42px]">
           <span data-testid="card-folder" className="inline-flex max-w-full items-center gap-1 rounded-md bg-gray-100 py-px pl-1.5 pr-2 text-[11px] leading-4 text-text-sub break-words dark:bg-[#273449]">
             <span aria-hidden="true" className={cn('material-symbols-outlined text-[14px]!', MUTED)}>folder</span>
-            {item.folder.folderType === 'UNORGANIZED' ? '미분류' : item.folder.folderName}
+            {item.folder.folderType === 'UNORGANIZED' ? tFolder('unsorted') : item.folder.folderName}
           </span>
         </div>
       )}
@@ -223,11 +232,11 @@ export function LinkCard({ item, onOpen, showFolder = true }: { item: CalendarLi
             <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}
               data-testid="tag-toggle"
               className={cn('relative z-[1] min-h-6 rounded-sm text-[11px] font-semibold leading-4 text-violet-700 underline dark:text-violet-300', FOCUS_RING)}>
-              {expanded ? '접기' : `+${hidden}`}
+              {expanded ? t('showLess') : `+${hidden}`}
             </button>
           )}
         </div>
-        <span aria-label={`저장 시각 ${time} 한국 시간`} className={cn('ml-auto inline-flex shrink-0 items-center gap-[3.5px] text-[11px] font-medium leading-3 tabular-nums', MUTED)}>
+        <span aria-label={t('savedAt', { time })} className={cn('ml-auto inline-flex shrink-0 items-center gap-[3.5px] text-[11px] font-medium leading-3 tabular-nums', MUTED)}>
           <span aria-hidden="true" className="material-symbols-outlined text-[12px]!">schedule</span>
           {time}
         </span>
@@ -237,21 +246,22 @@ export function LinkCard({ item, onOpen, showFolder = true }: { item: CalendarLi
 }
 
 export function DayListHeader({ date, query, totalCount }: { date: DateKey; query: string; totalCount: number | null }) {
+  const { t, locale } = useCalendarI18n();
   return (
     <div className="space-y-1">
       <div className="flex items-baseline">
         <h2 className="text-[15px] font-bold leading-[18px] text-text-main">
-          {koreanShortDate(date)}<span className="sr-only">, {koreanDate(date)}</span>
+          {formatDateKey(date, 'listHeader', locale)}<span className="sr-only">, {formatDateKey(date, 'long', locale)}</span>
         </h2>
         {totalCount !== null && (
           <span data-testid="list-total" className={cn('ml-1.5 text-[13px] font-bold leading-4 tabular-nums',
             // 작업99 A안: 검색 중 0건은 결과 숫자처럼 강조하지 않는다(시안 v7 `.total.v7-zero`)
             query && totalCount === 0 ? TEXT_MUTED : 'text-violet-700 dark:text-violet-300')}>
-            {totalCount.toLocaleString('ko-KR')}건
+            {t('linkCount', { count: totalCount })}
           </span>
         )}
       </div>
-      {query && <p className="text-[11px] text-text-sub">제목에 &apos;{query}&apos; 포함</p>}
+      {query && <p className="text-[11px] text-text-sub">{t('titleContains', { query })}</p>}
     </div>
   );
 }
@@ -280,7 +290,8 @@ export function DayListBody(props: {
   searchJump?: SearchJump | null;
 }) {
   const p = props;
-  const back = <RetryButton onClick={p.onBackToMyLinks} label="내 링크로 돌아가기" />;
+  const { t, locale } = useCalendarI18n();
+  const back = <RetryButton onClick={p.onBackToMyLinks} label={t('backToMyLinks')} />;
   // F81-02 / AC-07b: 목록 바닥 감시 → 다음 페이지 자동 조회 (설계 list-foot).
   // IntersectionObserver 기본 root(뷰포트)는 조상 스크롤 영역의 잘림을 반영하므로 2열 목록 카드 내부 스크롤과
   // 1열·모바일 페이지 스크롤 모두에서 같은 감시로 동작한다.
@@ -303,17 +314,17 @@ export function DayListBody(props: {
     io.observe(el);
     return () => io.disconnect();
   }, [canAuto, count, onMore]);
-  if (p.status === 'loading') return <Spinner label="링크를 불러오는 중…" />;
+  if (p.status === 'loading') return <Spinner label={t('listLoading')} />;
   if (p.status === 'forbidden') {
     return (
       <EmptyState icon="lock" testId="list-forbidden" action={back}>
-        <strong className="font-bold text-text-main">이 정보를 볼 권한이 없습니다</strong>
+        <strong className="font-bold text-text-main">{t('forbidden')}</strong>
       </EmptyState>
     );
   }
   const otherForbidden = p.otherForbidden ? (
     <div className="mb-2">
-      <Notice tone="forbidden" testId="list-other-forbidden" action={back}>이 정보를 볼 권한이 없습니다</Notice>
+      <Notice tone="forbidden" testId="list-other-forbidden" action={back}>{t('forbidden')}</Notice>
     </div>
   ) : null;
   if (p.status === 'error') {
@@ -321,7 +332,7 @@ export function DayListBody(props: {
       <>
         {otherForbidden}
         <Notice tone="error" testId="list-error" action={<RetryButton onClick={p.onRetry} disabled={p.retrying} />}>
-          이 날짜의 링크를 불러오지 못했습니다.
+          {t('listError')}
         </Notice>
       </>
     );
@@ -330,20 +341,20 @@ export function DayListBody(props: {
     let empty: React.ReactNode;
     if (p.folderName) {
       empty = (
-        <EmptyState icon="folder_off" testId="list-folder-empty" action={<RetryButton onClick={p.onShowAll} label="전체 보기" />}>
-          &apos;{p.folderName}&apos; 폴더에 링크가 없습니다
+        <EmptyState icon="folder_off" testId="list-folder-empty" action={<RetryButton onClick={p.onShowAll} label={t('showAll')} />}>
+          {t('folderEmpty', { folder: `'${p.folderName}'` })}
         </EmptyState>
       );
     } else if (p.query && p.searchJump && p.searchJump.days.length > 0) {
       empty = <SearchJumpEmpty date={p.date} query={p.query} jump={p.searchJump} onClearQuery={p.onClearQuery} />;
     } else if (p.query) {
       empty = (
-        <EmptyState icon="search_off" testId="list-search-empty" action={<RetryButton onClick={p.onClearQuery} label="검색어 지우기" />}>
-          검색 결과가 없습니다
+        <EmptyState icon="search_off" testId="list-search-empty" action={<RetryButton onClick={p.onClearQuery} label={t('clearSearch')} />}>
+          {t('searchEmpty')}
         </EmptyState>
       );
     } else {
-      empty = <EmptyState icon="event_note" testId="list-day-empty">이 날짜에 저장한 링크가 없습니다</EmptyState>;
+      empty = <EmptyState icon="event_note" testId="list-day-empty">{t('dayEmpty')}</EmptyState>;
     }
     return <>{otherForbidden}{empty}</>;
   }
@@ -355,8 +366,8 @@ export function DayListBody(props: {
       </ul>
       {p.moreError && (
         <div className="mt-2">
-          <Notice tone="error" testId="more-error" action={<RetryButton onClick={p.onMore} label="추가 조회 다시 시도" disabled={p.fetchingMore} />}>
-            추가 링크를 불러오지 못했습니다. 위 {p.items.length.toLocaleString('ko-KR')}건은 그대로 유지됩니다.
+          <Notice tone="error" testId="more-error" action={<RetryButton onClick={p.onMore} label={t('retryMore')} disabled={p.fetchingMore} />}>
+            {t('moreError', { count: p.items.length })}
           </Notice>
         </div>
       )}
@@ -369,9 +380,9 @@ export function DayListBody(props: {
             onClick={() => { requestedFor.current = count; p.onMore(); }}
             className={cn(SMALL_BUTTON, 'mt-3 w-full tabular-nums')}
           >
-            {p.fetchingMore ? '불러오는 중…' : `더 보기 (${p.items.length.toLocaleString('ko-KR')} / ${p.totalCount.toLocaleString('ko-KR')})`}
+            {p.fetchingMore ? t('loadingMore') : t('showMore', { shown: formatNumber(p.items.length, locale), total: formatNumber(p.totalCount, locale) })}
           </button>
-          <p className={cn('mt-1.5 text-center text-[11px] leading-4', TEXT_MUTED)}>아래로 스크롤해도 자동으로 불러옵니다</p>
+          <p className={cn('mt-1.5 text-center text-[11px] leading-4', TEXT_MUTED)}>{t('autoLoadHint')}</p>
         </>
       )}
       {p.hasMore && <div ref={sentinel} data-testid="list-sentinel" aria-hidden="true" className="h-px" />}

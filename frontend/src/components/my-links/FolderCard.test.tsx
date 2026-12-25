@@ -1,5 +1,6 @@
 import React from 'react';
-import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { fireEvent, screen, within, waitFor } from '@testing-library/react';
+import { renderWithIntl as render } from '@/test/renderWithIntl';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FolderCard } from './FolderCard';
 import { PinnedFolderCard } from './PinnedFolderCard';

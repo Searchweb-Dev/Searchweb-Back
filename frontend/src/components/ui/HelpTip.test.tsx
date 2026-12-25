@@ -1,5 +1,6 @@
 import React from 'react';
-import { createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { createEvent, fireEvent, screen } from '@testing-library/react';
+import { renderWithIntl as render } from '@/test/renderWithIntl';
 import { HelpTip } from './HelpTip';
 
 /** 구현 리뷰 반영: 글자 트리거는 마우스 누르기 기본 동작(글자 끌어 선택)을 막지 않는다. */

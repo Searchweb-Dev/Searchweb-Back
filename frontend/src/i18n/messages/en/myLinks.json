@@ -1,0 +1,16 @@
+{
+  "pinnedLoading": "Loading pinned folders...",
+  "pinnedError": "Couldn't load pinned folders.",
+  "pinnedEmpty": "Pin the folders you use most 📌",
+  "popupModeTitle": "Open folders in a pop-up drawer",
+  "fixedModeTitle": "Keep the right panel open",
+  "foldersError": "Couldn't load your folders",
+  "result": {
+    "filtered": "{label}: {folders, plural, one {# folder} other {# folders}} found",
+    "unread": "Unread",
+    "savedToday": "Saved Today",
+    "all": "{folders, plural, one {# folder} other {# folders}} & {links, plural, one {# link} other {# links}} found",
+    "links": "{links, plural, one {# link} other {# links}} found in {folders, plural, one {# folder} other {# folders}}",
+    "folders": "{folders, plural, one {# folder} other {# folders}} found"
+  }
+}

@@ -7,6 +7,7 @@ import com.web.SearchWeb.folder.domain.MemberFolder;
 import com.web.SearchWeb.folder.service.MemberFolderService;
 import com.web.SearchWeb.linkanalysis.domain.FolderContext;
 import com.web.SearchWeb.linkanalysis.domain.LinkAnalysisContextLevel;
+import com.web.SearchWeb.linkanalysis.domain.LinkAnalysisLanguage;
 import com.web.SearchWeb.linkanalysis.domain.LinkAnalysisResult;
 import com.web.SearchWeb.linkanalysis.domain.PageContent;
 import com.web.SearchWeb.linkanalysis.error.LinkAnalysisErrorCode;
@@ -28,9 +29,12 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -62,6 +66,9 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
     private static final int MAX_CONTEXT_TAG_LENGTH = 80;
     /** HIGH_CONTEXT 판정에 필요한 최소 커스텀 루트 폴더 수 */
     private static final int HIGH_CONTEXT_MIN_CUSTOM_ROOT_FOLDERS = 10;
+    /** 영어 요청에서 미분류 추천으로 보는 이름 (소문자, 괄호 설명 제거 후 비교) */
+    private static final Set<String> EN_UNORGANIZED_NAMES = Set.of(
+            "미분류", "기본 폴더", "unsorted", "unorganized", "uncategorized", "default folder");
     
     @Qualifier("chatClient")
     private final ChatClient chatClient;                         // LLM 모델 호출 (AiConfig의 기본 provider 사용)
@@ -84,29 +91,51 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
     @Value("${app.ai.prompt.user.basic}")
     private Resource basicUserPromptResource;
 
-    // 기동 시 1회 로딩 후 필드에 캐싱 → 매 요청마다 파일 I/O 없음
-    private String systemPrompt;                       // 변수 치환 없음 → String으로 충분
-    private PromptTemplate basicUserPromptTemplate;    // [Fallback] 폴더 이름만 사용하는 기본 템플릿 (조회 실패 시 사용)
-    private PromptTemplate enrichedUserPromptTemplate; // [Main] 폴더 상세 정보 {folderContext} 가 포함된 최신 템플릿
+    // 영어 요청 전용 프롬프트 리소스 (한국어 파일과 별도, 파일명 고정)
+    @Value("${app.ai.prompt.en.system}")
+    private Resource enSystemPromptResource;
+
+    @Value("${app.ai.prompt.en.user.enriched}")
+    private Resource enEnrichedUserPromptResource;
+
+    @Value("${app.ai.prompt.en.user.basic}")
+    private Resource enBasicUserPromptResource;
+
+    // 기동 시 1회 로딩 후 언어별로 캐싱 → 매 요청마다 파일 I/O 없음
+    private final Map<LinkAnalysisLanguage, PromptSet> promptSets = new EnumMap<>(LinkAnalysisLanguage.class);
 
     @PostConstruct
     void init() throws IOException {
-        this.systemPrompt = systemPromptResource.getContentAsString(StandardCharsets.UTF_8);
-        this.enrichedUserPromptTemplate = new PromptTemplate(enrichedUserPromptResource.getContentAsString(StandardCharsets.UTF_8));
-        this.basicUserPromptTemplate = new PromptTemplate(basicUserPromptResource.getContentAsString(StandardCharsets.UTF_8));
+        promptSets.put(LinkAnalysisLanguage.KO, loadPromptSet(systemPromptResource, enrichedUserPromptResource, basicUserPromptResource, PromptSet.KO_LABELS));
+        promptSets.put(LinkAnalysisLanguage.EN, loadPromptSet(enSystemPromptResource, enEnrichedUserPromptResource, enBasicUserPromptResource, PromptSet.EN_LABELS));
+    }
+
+    private PromptSet loadPromptSet(Resource system, Resource enriched, Resource basic, PromptSet.Labels labels) throws IOException {
+        return new PromptSet(
+                system.getContentAsString(StandardCharsets.UTF_8),
+                new PromptTemplate(enriched.getContentAsString(StandardCharsets.UTF_8)),
+                new PromptTemplate(basic.getContentAsString(StandardCharsets.UTF_8)),
+                labels);
+    }
+
+    private PromptSet promptSetFor(LinkAnalysisLanguage language) {
+        return promptSets.get(language != null ? language : LinkAnalysisLanguage.KO);
     }
 
 
     /**
      * 링크 분석 메인 로직
      * - URL 검증 → 크롤링 → 기존 데이터 조회 → 폴더 컨텍스트 enrichment → AI 분석 (실패 시 폴백)
+     * - 언어에 따라 프롬프트 묶음·수집 언어·미분류 판별만 달라진다
      */
     @Override
-    public LinkAnalysisResult analyze(Long memberId, String url) {
+    public LinkAnalysisResult analyze(Long memberId, String url, LinkAnalysisLanguage language) {
         validateUrl(url);  // URL 유효성 검사
+        LinkAnalysisLanguage lang = language != null ? language : LinkAnalysisLanguage.KO;
+        PromptSet promptSet = promptSetFor(lang);
 
         // 1. 페이지 크롤링
-        PageContent page = linkMetadataExtractor.extract(url);
+        PageContent page = linkMetadataExtractor.extract(url, lang);
 
         // 2. 사용자 기존 폴더/태그 조회 (AI 프롬프트에 포함하여 기존 데이터와 매칭)
         List<MemberFolder> folders = folderService.listRootFolders(memberId, memberId);
@@ -118,17 +147,18 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
 
         // 4. AI 분석 (실패 시 크롤링 데이터만으로 폴백)
         try {
-            String userPrompt = buildPrompt(page, folders, tags, folderContexts, contextLevel);
+            String userPrompt = buildPrompt(page, folders, tags, folderContexts, contextLevel, lang);
 
             // 로그용으로 폴더 컨텍스트 블록 미리 생성
             boolean hasFolderContext = folderContexts != null && !folderContexts.isEmpty();
-            String folderContextLog = hasFolderContext ? "\n" + buildFolderContextBlock(folderContexts) : "없음";
+            String folderContextLog = hasFolderContext ? "\n" + buildFolderContextBlock(folderContexts, promptSet.labels()) : "없음";
             String tagDictionaryText = renderTagDictionary(tags);
             int tagCount = tags != null ? tags.size() : 0;
             String tagDictionaryLog = tagCount + "개: [" + tagDictionaryText + "]";
 
             log.debug("""
                     \n┌─────── [AI 분석 요청] ────────
+                    │ 언어: {}
                     │ Prompt 길이: {}자
                     │ ┌── 페이지 정보 ──
                     │ │ Title:    {}
@@ -146,6 +176,7 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
                     {}
                     │ └──────────────────────
                     └──────────────────────────────""",
+                    lang,
                     userPrompt.length(),
                     page.getTitle(),
                     page.getDescription() != null ? (page.getDescription().length() > 50 ? page.getDescription().substring(0, 50) + "..." : page.getDescription()) : "null",
@@ -158,13 +189,13 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
                     folderContextLog);
 
             String aiResponse = chatClient.prompt()
-                    .system(systemPrompt)
+                    .system(promptSet.system())
                     .user(userPrompt)
                     .call()
                     .content();
 
             log.debug("\n========== [AI 분석 응답] ==========\n{}\n====================================", aiResponse);
-            return parseAndEnrich(aiResponse, folders, tags, page);  // AI 응답 파싱 + 기존 데이터 매칭
+            return parseAndEnrich(aiResponse, folders, tags, page, lang);  // AI 응답 파싱 + 기존 데이터 매칭
         } catch (Exception e) {
             log.warn("\n========== [AI 분석 실패] ==========\n  Graceful degradation 적용\n  사유: {}\n====================================", e.getMessage());
             return buildFallbackResult(page);
@@ -312,9 +343,9 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
     /**
      * 폴더 컨텍스트 블록 렌더링
      * - 포맷: "- 폴더명: 설명\n  해시태그(빈도): [tag1(12), tag2(7)]\n  대표 링크: title1, title2"
-     * - UNORGANIZED는 "(시스템 폴더 - 분석 불가 시에만)" 마커 부착
+     * - UNORGANIZED는 "(시스템 폴더 - 분석 불가 시에만)" 마커 부착 (영어는 이름 Unsorted + 영어 마커)
      */
-    private String buildFolderContextBlock(List<FolderContext> folderContexts) {
+    private String buildFolderContextBlock(List<FolderContext> folderContexts, PromptSet.Labels labels) {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < folderContexts.size(); i++) {
             FolderContext folderContext = folderContexts.get(i);
@@ -322,9 +353,12 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
             boolean unorganized = isUnorganizedFolderContext(folderContext);
 
             // 모든 폴더: 이름과 설명은 기본적으로 포함 (AI가 존재를 인식하게 함)
+            if (unorganized && labels.systemFolderName() != null) {
+                name = labels.systemFolderName();
+            }
             sb.append("- ").append(name);
             if (unorganized) {
-                sb.append(" (시스템 폴더 - 분석 불가 시에만)");
+                sb.append(labels.systemFolderMarker());
             }
 
             String desc = folderContext.getDescription();
@@ -359,10 +393,10 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
                 boolean hasTags = !sanitizedTags.isEmpty();
 
                 if (hasTags) {
-                    sb.append("\n  해시태그(빈도): [").append(String.join(", ", sanitizedTags)).append("]");
+                    sb.append(labels.hashtagsLabel()).append(String.join(", ", sanitizedTags)).append("]");
                 }
                 if (hasSamples) {
-                    sb.append("\n  대표 링크: ").append(String.join(", ", sanitized));
+                    sb.append(labels.representativeLinksLabel()).append(String.join(", ", sanitized));
                 }
             }
 
@@ -382,15 +416,22 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
      * - success 경로 (folderContexts 있음): enriched template 렌더링 ({folderContext} 포함)
      *
      * 값 준비: Map.of()는 null 허용 안 하므로, 모든 placeholder를 빈 문자열/기본값으로 가드.
+     * - 언어별 템플릿·라벨만 다르고 조립 순서는 같다 (한국어 결과는 변경 전과 바이트 동일)
      */
     private String buildPrompt(PageContent page,
                                List<MemberFolder> folders,
                                List<MemberTag> tags,
                                List<FolderContext> folderContexts,
-                               LinkAnalysisContextLevel contextLevel) {
+                               LinkAnalysisContextLevel contextLevel,
+                               LinkAnalysisLanguage language) {
+
+        PromptSet promptSet = promptSetFor(language);
+        PromptSet.Labels labels = promptSet.labels();
 
         String folderNamesText = folders.stream()
-                .map(MemberFolder::getFolderName)
+                .map(folder -> folder.isUnorganized() && labels.basicSystemFolderName() != null
+                        ? labels.basicSystemFolderName()
+                        : folder.getFolderName())
                 .collect(Collectors.joining(", "));
 
         String tagNamesText = renderTagDictionary(tags);
@@ -398,8 +439,8 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
         // ----- 값 준비 (모든 템플릿 렌더링 전에 적용 — Map.of()의 null 금지 + byte-identical 보장) -----
         String title = page.getTitle() != null ? page.getTitle() : "";
         String description = page.getDescription() != null ? page.getDescription() : "";
-        String keywords = page.getKeywords().isEmpty() ? "없음" : String.join(", ", page.getKeywords());
-        String headings = page.getHeadings().isEmpty() ? "없음" : String.join(" | ", page.getHeadings());
+        String keywords = page.getKeywords().isEmpty() ? labels.none() : String.join(", ", page.getKeywords());
+        String headings = page.getHeadings().isEmpty() ? labels.none() : String.join(" | ", page.getHeadings());
         String snippet = page.getMainTextSnippet() != null ? page.getMainTextSnippet() : "";
         if (snippet.length() > 1000) {
             snippet = snippet.substring(0, 1000) + "...";
@@ -415,31 +456,27 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
         variables.put("headings", headings);
         variables.put("mainTextSnippet", snippet);
         variables.put("contextMode", contextLevel.name());
-        variables.put("modeInstruction", renderModeInstruction(contextLevel));
+        variables.put("modeInstruction", renderModeInstruction(contextLevel, labels));
 
         // ----- Fallback 경로: 폴더 컨텍스트 정보가 없을 때 (기본형 템플릿 렌더링) -----
         if (folderContexts == null || folderContexts.isEmpty()) {
             variables.put("tags", tagNamesText);
-            variables.put("folders", folderNamesText.isBlank() ? "미분류" : folderNamesText);
-            return basicUserPromptTemplate.render(variables);
+            variables.put("folders", folderNamesText.isBlank() ? labels.emptyFolders() : folderNamesText);
+            return promptSet.basicTemplate().render(variables);
         }
 
         // ----- Success 경로: 폴더 컨텍스트 정보가 있을 때 (강화형 템플릿 렌더링) -----
         variables.put("tags", tagNamesText);
-        variables.put("folderContext", buildFolderContextBlock(folderContexts));
-        return enrichedUserPromptTemplate.render(variables);
+        variables.put("folderContext", buildFolderContextBlock(folderContexts, labels));
+        return promptSet.enrichedTemplate().render(variables);
     }
 
-    private String renderModeInstruction(LinkAnalysisContextLevel contextLevel) {
+    private String renderModeInstruction(LinkAnalysisContextLevel contextLevel, PromptSet.Labels labels) {
         if (contextLevel == LinkAnalysisContextLevel.HIGH_CONTEXT) {
-            return """
-                    context: HIGH_CONTEXT
-                    folder: 기존 폴더 강한 일치 우선, 없으면 신규 제안""";
+            return labels.highContextInstruction();
         }
 
-        return """
-                context: LOW_CONTEXT
-                folder: 링크 내용 기반 신규 제안 우선, 강한 기존 일치만 재사용""";
+        return labels.lowContextInstruction();
     }
 
 
@@ -452,7 +489,8 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
     private LinkAnalysisResult parseAndEnrich(String aiResponse,
                                               List<MemberFolder> folders,
                                               List<MemberTag> tags,
-                                              PageContent page) {
+                                              PageContent page,
+                                              LinkAnalysisLanguage language) {
         try {
             // 마크다운 코드블록 제거 (```json ... ``` 대비)
             String json = aiResponse.trim();
@@ -503,7 +541,22 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
                 MemberFolder matchedFolder = findMatchingFolder(folders, suggestedFolderName);
 
                 // 미분류 추천 시 태그 기반 폴더명으로 보정
-                if (isUnorganizedSuggestion(suggestedFolderName, matchedFolder)) {
+                if (language == LinkAnalysisLanguage.EN) {
+                    if (isUnorganizedSuggestionEn(suggestedFolderName, matchedFolder)) {
+                        String tagBasedFolderName = pickFolderNameFromTags(suggestedTags);
+                        if (tagBasedFolderName != null) {
+                            suggestedFolderName = capitalizeFirst(tagBasedFolderName);
+                            matchedFolder = findMatchingFolder(folders, suggestedFolderName);
+                        } else {
+                            // [핵심] 태그 없음(분석 불가) → 새 Unsorted 폴더 생성 추천이 아닌 실제 미분류 폴더로 연결
+                            MemberFolder unorganized = findUnorganizedFolder(folders);
+                            if (unorganized != null) {
+                                suggestedFolderName = unorganized.getFolderName();
+                                matchedFolder = unorganized;
+                            }
+                        }
+                    }
+                } else if (isUnorganizedSuggestion(suggestedFolderName, matchedFolder)) {
                     String tagBasedFolderName = pickFolderNameFromTags(suggestedTags);
                     if (tagBasedFolderName != null) {
                         suggestedFolderName = tagBasedFolderName;
@@ -553,6 +606,32 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
         return (matchedFolder != null && matchedFolder.isUnorganized())
                 || "미분류".equalsIgnoreCase(suggestedFolderName)
                 || "기본 폴더".equalsIgnoreCase(suggestedFolderName);
+    }
+
+    /**
+     * 영어 요청의 시스템 기본 폴더 추천 여부
+     * - 한국어 이름 + 영어 미분류 계열 이름(대소문자 무시, 끝의 괄호 설명 제거 후 비교)
+     * - 한국어 요청에는 적용하지 않는다(사용자가 만든 "Unsorted" 폴더 추천 유지)
+     */
+    private boolean isUnorganizedSuggestionEn(String suggestedFolderName, MemberFolder matchedFolder) {
+        if (matchedFolder != null && matchedFolder.isUnorganized()) return true;
+        String normalized = suggestedFolderName.replaceAll("\\s*\\([^)]*\\)\\s*$", "").strip().toLowerCase(Locale.ROOT);
+        return EN_UNORGANIZED_NAMES.contains(normalized);
+    }
+
+    /** 실제 미분류(시스템) 폴더 */
+    private MemberFolder findUnorganizedFolder(List<MemberFolder> folders) {
+        return folders.stream()
+                .filter(f -> f != null && f.isUnorganized())
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** 첫 글자만 대문자, 나머지는 원형 유지(GitHub·API 등 보존) */
+    private String capitalizeFirst(String name) {
+        if (name.isEmpty()) return name;
+        int first = name.codePointAt(0);
+        return new String(Character.toChars(Character.toUpperCase(first))) + name.substring(Character.charCount(first));
     }
 
     /** 미분류 보정용 폴더명: 첫 유효 태그 */

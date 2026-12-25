@@ -1,0 +1,320 @@
+{
+  "locale_code": {
+    "message": "en"
+  },
+  "ext_description": {
+    "message": "Save the current page to Relink."
+  },
+  "ext_action_title": {
+    "message": "Save to Relink"
+  },
+  "popup_page_title": {
+    "message": "Save to Relink"
+  },
+  "options_page_title": {
+    "message": "Relink extension settings"
+  },
+  "button_back_title": {
+    "message": "Back"
+  },
+  "button_settings_title": {
+    "message": "Settings"
+  },
+  "button_close_title": {
+    "message": "Close"
+  },
+  "settings_title": {
+    "message": "Settings"
+  },
+  "unsupported_heading": {
+    "message": "This page can't be saved"
+  },
+  "unsupported_reason": {
+    "message": "Only http or https pages can be saved."
+  },
+  "login_heading": {
+    "message": "Log in"
+  },
+  "label_title": {
+    "message": "Title"
+  },
+  "label_folder": {
+    "message": "Folder"
+  },
+  "label_note": {
+    "message": "Note"
+  },
+  "label_tags": {
+    "message": "Tags"
+  },
+  "folder_choose": {
+    "message": "Choose folder"
+  },
+  "folder_unsorted": {
+    "message": "Unsorted"
+  },
+  "folder_suggested_fallback": {
+    "message": "Suggested folder"
+  },
+  "aria_new_folder": {
+    "message": "New folder"
+  },
+  "aria_new_folder_option": {
+    "message": "$name$, new folder",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "Travel"
+      }
+    }
+  },
+  "tags_placeholder": {
+    "message": "Separate with commas"
+  },
+  "button_analyze": {
+    "message": "AI analysis"
+  },
+  "button_analyzing": {
+    "message": "Analyzing..."
+  },
+  "button_details": {
+    "message": "Details"
+  },
+  "button_done": {
+    "message": "Done"
+  },
+  "button_delete": {
+    "message": "Delete"
+  },
+  "button_logout": {
+    "message": "Log out"
+  },
+  "button_save": {
+    "message": "Save"
+  },
+  "settings_api_server": {
+    "message": "API server"
+  },
+  "settings_save_mode": {
+    "message": "Save mode"
+  },
+  "save_mode_silent": {
+    "message": "One-click save"
+  },
+  "save_mode_confirm": {
+    "message": "Review before saving"
+  },
+  "settings_theme": {
+    "message": "Theme"
+  },
+  "theme_system": {
+    "message": "System"
+  },
+  "theme_light": {
+    "message": "Light"
+  },
+  "theme_dark": {
+    "message": "Dark"
+  },
+  "settings_default_provider": {
+    "message": "Default login"
+  },
+  "settings_account": {
+    "message": "Account"
+  },
+  "options_status_preparing": {
+    "message": "Loading"
+  },
+  "options_status_ready": {
+    "message": "Ready"
+  },
+  "status_saving": {
+    "message": "Saving..."
+  },
+  "status_saving_auto": {
+    "message": "Saving"
+  },
+  "status_saved": {
+    "message": "Saved."
+  },
+  "status_already_saved": {
+    "message": "This link is already saved."
+  },
+  "status_suffix_folder_refresh": {
+    "message": "The folder list will refresh next time."
+  },
+  "status_analyzing": {
+    "message": "Analyzing..."
+  },
+  "status_analysis_applied": {
+    "message": "Analysis applied."
+  },
+  "status_suffix_keep_folder": {
+    "message": "Keeping the previous suggested folder."
+  },
+  "status_deleting": {
+    "message": "Deleting..."
+  },
+  "status_deleted": {
+    "message": "Deleted."
+  },
+  "status_logging_in": {
+    "message": "Logging in..."
+  },
+  "status_logged_in": {
+    "message": "Logged in."
+  },
+  "status_login_required": {
+    "message": "Please log in."
+  },
+  "status_settings_saving": {
+    "message": "Saving settings..."
+  },
+  "status_settings_saved": {
+    "message": "Settings saved."
+  },
+  "status_logging_out": {
+    "message": "Logging out..."
+  },
+  "status_logged_out": {
+    "message": "Logged out."
+  },
+  "status_unsupported": {
+    "message": "Can't save"
+  },
+  "error_default": {
+    "message": "Something went wrong. Please try again in a moment."
+  },
+  "error_request_failed": {
+    "message": "Request failed. Please try again."
+  },
+  "error_login_required": {
+    "message": "Please log in to continue."
+  },
+  "error_token_refresh_failed": {
+    "message": "Your session has expired. Please log in again."
+  },
+  "error_auth_code_missing": {
+    "message": "The login response had no authorization code."
+  },
+  "error_login_failed": {
+    "message": "Login failed. Please try again."
+  },
+  "error_settings_save_failed": {
+    "message": "Couldn't save settings. Please try again."
+  },
+  "error_logout_failed": {
+    "message": "Couldn't log out. Please try again."
+  },
+  "error_logout_processing": {
+    "message": "Something went wrong while logging out."
+  },
+  "error_init_failed": {
+    "message": "Couldn't start. Please reopen the popup."
+  },
+  "error_settings_load_failed": {
+    "message": "Couldn't load settings"
+  },
+  "error_C001": {
+    "message": "Please log in to continue."
+  },
+  "error_C006": {
+    "message": "Something went wrong on our side. Please try again."
+  },
+  "error_A001": {
+    "message": "Please log in to continue."
+  },
+  "error_A002": {
+    "message": "Your session has expired. Please log in again."
+  },
+  "error_A003": {
+    "message": "Your session is invalid. Please log in again."
+  },
+  "error_A004": {
+    "message": "Your session has ended. Please log in again."
+  },
+  "error_A005": {
+    "message": "You don't have permission to do this."
+  },
+  "error_A006": {
+    "message": "The login link is invalid. Please try again."
+  },
+  "error_A007": {
+    "message": "This login method isn't supported."
+  },
+  "error_A500": {
+    "message": "We couldn't log you in. Please try again."
+  },
+  "error_M001": {
+    "message": "We couldn't complete login. Please try again."
+  },
+  "error_F001": {
+    "message": "Folder not found."
+  },
+  "error_F002": {
+    "message": "A folder with this name already exists."
+  },
+  "error_F003": {
+    "message": "You can't access this folder."
+  },
+  "error_F004": {
+    "message": "Please enter a valid folder name."
+  },
+  "error_F005": {
+    "message": "This folder can't be moved there."
+  },
+  "error_F006": {
+    "message": "This folder still has folders or links in it."
+  },
+  "error_F007": {
+    "message": "The Unsorted folder can't be deleted or moved."
+  },
+  "error_F008": {
+    "message": "The Unsorted folder couldn't be created because of a name conflict."
+  },
+  "error_F009": {
+    "message": "This folder can't be pinned."
+  },
+  "error_F010": {
+    "message": "Please check your input and try again."
+  },
+  "error_B001": {
+    "message": "This link is already saved."
+  },
+  "error_B002": {
+    "message": "Link not found."
+  },
+  "error_B003": {
+    "message": "You don't have permission to change this link."
+  },
+  "error_B004": {
+    "message": "Please choose a valid folder."
+  },
+  "error_T001": {
+    "message": "Tag not found."
+  },
+  "error_LA001": {
+    "message": "Please enter a valid URL."
+  },
+  "error_LA002": {
+    "message": "We couldn't load this page."
+  },
+  "error_LA003": {
+    "message": "AI analysis is unavailable right now."
+  },
+  "error_LA004": {
+    "message": "We couldn't read the AI result. Please try again."
+  },
+  "error_LA005": {
+    "message": "This address can't be analyzed."
+  },
+  "error_D001": {
+    "message": "This date range isn't available."
+  },
+  "error_D002": {
+    "message": "Couldn't load more links. Please try again."
+  },
+  "error_D003": {
+    "message": "Please check your request and try again."
+  }
+}

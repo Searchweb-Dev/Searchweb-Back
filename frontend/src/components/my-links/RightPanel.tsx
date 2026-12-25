@@ -15,11 +15,16 @@ import { compareFolders } from '@/lib/utils/folderUtils';
 import { buildGoogleFaviconUrl, getUrlHostname, buildDirectFaviconUrl, isGoogleFaviconUrl } from '@/lib/utils/favicon';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
+import { useLocale, useTranslations } from 'next-intl';
+import type { AppLocale } from '@/i18n/config';
+import { formatInstantDateEn } from '@/i18n/format';
+import { useFolderDisplayName } from '@/i18n/folderDisplay';
 
 /**
  * 날짜 문자열을 받아 현재 시간 기준 상대적인 시간(예: Just now, 5m ago)으로 변환합니다.
+ * - 7일 이상: en은 KST 기준 `Nov 21, 2026`(명세 2.5절 D-10), ko는 기존 브라우저 형식 그대로
  */
-function formatRelativeTime(dateString: string): string {
+export function formatRelativeTime(dateString: string, locale: AppLocale = 'ko'): string {
   const now = Date.now();
   const date = new Date(dateString).getTime();
   const diff = now - date;
@@ -31,6 +36,7 @@ function formatRelativeTime(dateString: string): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
+  if (locale === 'en') return formatInstantDateEn(dateString);
   return new Date(dateString).toLocaleDateString();
 }
 /**
@@ -80,6 +86,10 @@ function LinkItem({
   onOpenLink?: (bookmark: BookmarkResponse) => void;
 }) {
   // --- State Management | 상태 관리 ---
+  const t = useTranslations('linkPanel');
+  const locale = useLocale();
+  const displayName = useFolderDisplayName();
+  const tFolder = useTranslations('folder');
   const [isNoteEditing, setIsNoteEditing] = useState(false);                 // 메모 편집 모드 여부
   const [noteContent, setNoteContent] = useState(data.note ?? '');           // 메모 입력값
   const [isTitleEditing, setIsTitleEditing] = useState(false);               // 제목 편집 모드 여부
@@ -428,10 +438,10 @@ function LinkItem({
                     e.stopPropagation();
                     setIsFolderDropdownOpen(!isFolderDropdownOpen);
                   }}
-                  title="폴더 이동"
+                  title={t('moveFolder')}
                 >
                   <span className="material-symbols-outlined !text-[13px] scale-90 text-slate-400">folder</span>
-                  <span>{folders?.find(f => f.memberFolderId === data.memberFolderId)?.folderName ?? 'Unordered'}</span>
+                  <span>{(() => { const current = folders?.find(f => f.memberFolderId === data.memberFolderId); return current ? displayName(current) : tFolder('unknownFolder'); })()}</span>
                   <span className={`material-symbols-outlined !text-[11px] text-slate-400 transition-transform ${isFolderDropdownOpen ? 'rotate-180' : ''}`}>expand_more</span>
                 </button>
 
@@ -450,7 +460,7 @@ function LinkItem({
                           setIsFolderDropdownOpen(false);
                         }}
                       >
-                        <span className="truncate">{folder.folderName}</span>
+                        <span className="truncate">{displayName(folder)}</span>
                         {folder.memberFolderId === data.memberFolderId && <span className="material-symbols-outlined !text-[10px]">check</span>}
                       </button>
                     ))}
@@ -529,7 +539,7 @@ function LinkItem({
       <div className="relative z-10 shrink-0 ml-4 flex items-center justify-end w-8" ref={dropdownRef}>
         {!isBulkEditMode && !(isNoteEditing || isTitleEditing) && (
           <span className={`text-[9.5px] text-gray-400 dark:text-gray-500 whitespace-nowrap transition-all duration-200 absolute right-0 pointer-events-none ${isDropdownOpen ? 'opacity-0' : 'group-hover:opacity-0 group-hover:-translate-x-1 group-hover:text-violet-500/80 dark:group-hover:text-violet-300/80'}`}>
-            {formatRelativeTime(data.createdAt)}
+            {formatRelativeTime(data.createdAt, locale)}
           </span>
         )}
         {/* More Actions Button | 더보기/편집취소 버튼 */}
@@ -613,6 +623,9 @@ function LinkItem({
 export function RightPanel() {
   // --- Central State (Zustand) | 중앙 상태 관리 ---
   const rightPanelOpen = useUIStore((s) => s.rightPanelOpen);
+  const panelDisplayName = useFolderDisplayName();
+  const tPanelFolder = useTranslations('folder');
+  const tPanel = useTranslations('linkPanel');
   const persistedPanelMode = useStore(useUIStore, (s) => s.panelMode);
   const panelMode = persistedPanelMode ?? 'drawer';
   const [mounted, setMounted] = useState(false);
@@ -998,12 +1011,13 @@ export function RightPanel() {
   };
 
   // Determine the display title based on selected folder and active filters | 선택된 폴더 및 활성 필터에 따른 제목 결정
-  const folderName = myFolders?.find(f => f.memberFolderId === selectedFolderId)?.folderName;
+  const selectedFolder = myFolders?.find(f => f.memberFolderId === selectedFolderId);
+  const folderName = selectedFolder ? panelDisplayName(selectedFolder) : undefined;
   
   const activeFilters: string[] = [];
   if (unreadFilter) activeFilters.push('Unread');
   if (savedTodayFilter) activeFilters.push('Saved today');
-  if (unorganizedFilter) activeFilters.push('Unorganized');
+  if (unorganizedFilter) activeFilters.push(tPanelFolder('unsortedFilter'));
 
   let displayTitle = folderName || 'All Links';
   
@@ -1066,7 +1080,7 @@ export function RightPanel() {
                 </div>
                 <div className="flex flex-col min-w-0">
                   <h2 className="text-base sm:text-lg font-extrabold text-gray-900 dark:text-white tracking-tight leading-snug truncate">{displayTitle}</h2>
-                  <p className="text-xs font-medium text-gray-500 dark:text-slate-400 mt-0.5">{totalCount} Links</p>
+                  <p className="text-xs font-medium text-gray-500 dark:text-slate-400 mt-0.5">{tPanel('count', { count: totalCount })}</p>
                 </div>
               </div>
 
@@ -1362,7 +1376,7 @@ export function RightPanel() {
                   <span className="material-symbols-outlined text-white !text-[18px] fill-1 drop-shadow-sm">drive_file_move</span>
                 </div>
                 <span>Move Links</span>
-                <span className="text-[11px] font-medium text-gray-700 bg-gray-100 dark:bg-gray-800 dark:text-gray-300 px-1.5 py-0.5 rounded-md ml-1">{selectedLinkIds.length} items</span>
+                <span className="text-[11px] font-medium text-gray-700 bg-gray-100 dark:bg-gray-800 dark:text-gray-300 px-1.5 py-0.5 rounded-md ml-1">{tPanel('moveCount', { count: selectedLinkIds.length })}</span>
               </div>
               <button 
                 onClick={() => setIsMoveModalOpen(false)}
@@ -1410,7 +1424,7 @@ export function RightPanel() {
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="text-[13px] font-medium text-slate-600 dark:text-gray-200 group-hover:text-slate-800 dark:group-hover:text-slate-200 transition-colors truncate">
-                            {folder.folderName}
+                            {panelDisplayName(folder)}
                           </div>
                         </div>
                         <span className="material-symbols-outlined text-transparent group-hover:text-slate-500 transition-colors !text-[18px] -translate-x-2 opacity-0 group-hover:opacity-100 group-hover:translate-x-0 duration-200 mr-1">check_circle</span>

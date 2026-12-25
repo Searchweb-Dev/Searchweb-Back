@@ -10,6 +10,8 @@
     "build:chrome:prod": "node scripts/build-extension.mjs chrome prod",
     "build:edge:dev": "node scripts/build-extension.mjs edge dev",
     "build:edge:prod": "node scripts/build-extension.mjs edge prod",
-    "build": "npm run build:dev"
+    "build": "npm run build:dev",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "check:locales": "node scripts/check-locales.mjs"
   }
 }
