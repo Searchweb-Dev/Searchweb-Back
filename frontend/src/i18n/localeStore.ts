@@ -79,9 +79,9 @@ function readStoredRaw(): string | null {
   }
 }
 
-/** 공개 화면 전환 시작: 저장 전 상태를 기억한 뒤 저장(이동은 호출한 쪽) */
+/** 공개 화면 전환 시작: 저장 전 상태를 기억한 뒤 저장(이동은 호출한 쪽). 이미 대기 중이면 처음 누르기 전 값을 그대로 둔다 */
 export function startPublicSwitch(next: AppLocale) {
-  publicSwitchPending = { stored: readStoredRaw(), memory: memoryLocale };
+  if (!publicSwitchPending) publicSwitchPending = { stored: readStoredRaw(), memory: memoryLocale };
   setStoredLocale(next);
 }
 

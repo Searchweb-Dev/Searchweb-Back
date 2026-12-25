@@ -313,6 +313,28 @@ describe('로그인 후 전환 (AC-03c, D-05)', () => {
     expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
   });
 
+  test('메뉴로 English → 받는 중 English 한 번 더 → 한국어 = 취소(두 요청 모두 받은 뒤에도 한국어, 저장 안 함)', async () => {
+    const first = deferred();
+    const second = deferred();
+    let calls = 0;
+    renderSwitching((l) => {
+      if (l === 'ko') return Promise.resolve(koMessages);
+      calls += 1;
+      return calls === 1 ? first.promise : second.promise;
+    });
+    pickLocale('English');
+    pickLocale('English');
+    pickLocale('한국어');
+    await act(async () => {
+      first.resolve(enMessages);
+      second.resolve(enMessages);
+    });
+    expect(calls).toBe(2);
+    expect(screen.getByTestId('label').textContent).toBe('메뉴 닫기');
+    expect(document.documentElement.lang).toBe('ko');
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBeNull();
+  });
+
   test('대기 중인 전환이 없을 때 현재 언어(한국어)를 고르면 목록만 닫힘(받기·저장·다시 그림 없음)', async () => {
     const loader = jest.fn((l: AppLocale) => Promise.resolve(l === 'en' ? enMessages : koMessages));
     renderSwitching(loader);

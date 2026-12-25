@@ -297,6 +297,46 @@ describe('항목 선택 (공개 화면 D-02 절차 유지)', () => {
     expect(navigateTo).toHaveBeenCalledTimes(2);
   });
 
+  test('English → 페이지가 바뀌기 전 English 한 번 더 → 한국어 = 취소, 저장값은 처음 누르기 전(없음)으로', () => {
+    setPath('/');
+    renderWithIntl(<LocaleSwitch variant="public-bar" />, { locale: 'ko' });
+    for (const name of ['English', 'English', '한국어'] as const) {
+      fireEvent.click(globe());
+      fireEvent.click(screen.getByRole('menuitemradio', { name }));
+    }
+    expect(stored()).toBeNull();
+    expect(navigateTo).toHaveBeenLastCalledWith('/');
+    expect(navigateTo).toHaveBeenCalledTimes(3);
+  });
+
+  test('저장값 ko, 머리글 English → 모바일 패널 English → 패널 한국어 = 취소, 저장값 ko로', () => {
+    setPath('/login');
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'ko');
+    renderWithIntl(<LandingHeader />, { locale: 'ko' });
+    fireEvent.click(globe());
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'English' }));
+    expect(stored()).toBe('en');
+    fireEvent.click(screen.getByLabelText('메뉴 열기'));
+    const pill = within(screen.getByText('언어').parentElement as HTMLElement).getByRole('button');
+    fireEvent.click(pill);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'English' }));
+    fireEvent.click(pill);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '한국어' }));
+    expect(stored()).toBe('ko');
+    expect(navigateTo).toHaveBeenLastCalledWith('/login');
+  });
+
+  test('English → 한국어(취소) → English = 저장 en, 영어 주소로 이동', () => {
+    setPath('/login');
+    renderWithIntl(<LocaleSwitch variant="public-bar" />, { locale: 'ko' });
+    for (const name of ['English', '한국어', 'English'] as const) {
+      fireEvent.click(globe());
+      fireEvent.click(screen.getByRole('menuitemradio', { name }));
+    }
+    expect(stored()).toBe('en');
+    expect(navigateTo).toHaveBeenLastCalledWith('/en/login');
+  });
+
   test('뒤로 가기 캐시로 돌아온 화면(pageshow persisted)에서는 현재 언어 선택 = 닫기만', () => {
     setPath('/');
     renderWithIntl(<LocaleSwitch variant="public-bar" />, { locale: 'ko' });
@@ -416,6 +456,20 @@ describe('모바일 메뉴 패널: 현재 언어 알약 → 패널 안 목록', 
     expect(stored()).toBe('en');
     expect(navigateTo).toHaveBeenLastCalledWith('/en/login?error=true');
     expect(navigateTo).toHaveBeenCalledTimes(2);
+  });
+
+  test('한국어 → 페이지가 바뀌기 전 한국어 한 번 더 → English(현재 언어) = 취소, 저장값 en 그대로', () => {
+    setPath('/en');
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'en');
+    const row = openPanel('en');
+    const pill = within(row).getByRole('button');
+    for (const name of ['한국어', '한국어', 'English'] as const) {
+      fireEvent.click(pill);
+      fireEvent.click(screen.getByRole('menuitemradio', { name }));
+    }
+    expect(stored()).toBe('en');
+    expect(navigateTo).toHaveBeenLastCalledWith('/en');
+    expect(navigateTo).toHaveBeenCalledTimes(3);
   });
 
   test('머리글 지구본도 모바일에서 그대로 보임(md:hidden 아님)', () => {
