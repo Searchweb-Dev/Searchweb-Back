@@ -4,6 +4,7 @@
  * 화면 언어 provider (설계 3.3~3.5절)
  * - 목표 언어: 고정 언어((en) 루트) → 공개 주소 언어 → 이 탭에서 고른 값·저장값 → 브라우저 언어
  * - 목표 언어 메시지가 준비될 때까지 isLocaleReady=false (AuthProvider가 스피너 유지)
+ * - 첫 진입 메시지 받기가 실패하면 번들된 한국어로 준비 완료 처리(화면을 막지 않음, 저장값 유지 — 다시 고르거나 다음 방문에 재시도)
  * - 전환은 provider를 다시 만들지 않고(key 없음) 새 메시지가 준비된 뒤 한 번에 교체, 마지막 선택만 적용
  */
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -62,36 +63,42 @@ export function I18nProvider({ children, fixedLocale, fixedMessages, loadMessage
   const clientLocale = useSyncExternalStore(subscribeLocale, getClientLocaleSnapshot, serverSnapshot);
   const target: AppLocale = fixedLocale ?? localeFromPublicPath(pathname ?? '/') ?? clientLocale;
 
-  const [applied, setApplied] = useState<{ locale: AppLocale; messages: Messages }>(() =>
+  // fallbackFor: 메시지 받기에 실패해 이 언어(locale)로 대신 보여 주는 목표 언어 — 다음 적용 때 함께 지워진다
+  const [applied, setApplied] = useState<{ locale: AppLocale; messages: Messages; fallbackFor?: AppLocale }>(() =>
     fixedLocale && fixedMessages ? { locale: fixedLocale, messages: fixedMessages } : { locale: 'ko', messages: koMessages },
   );
   const appliedRef = useRef(applied.locale);
   const latestRef = useRef(0);
   const loaderRef = useRef(loadMessages);
 
-  const applyLocale = useCallback(async (next: AppLocale, persist: boolean) => {
+  /** 반환: 이 요청이 마지막 요청인데 메시지 조각을 받지 못했으면 true */
+  const applyLocale = useCallback(async (next: AppLocale, persist: boolean): Promise<boolean> => {
     const seq = ++latestRef.current;
     // [핵심] 이미 적용된 언어면 받지 않고 끝 — 앞서 걸린 다른 언어 요청은 순번이 낡아 버려진다
-    if (next === appliedRef.current) return;
+    if (next === appliedRef.current) return false;
     let messages: Messages;
     try {
       messages = await loaderRef.current(next);
     } catch (error) {
       console.warn('[i18n] 메시지 조각을 받지 못해 이전 언어를 유지합니다.', error);
-      return;
+      return seq === latestRef.current;
     }
-    if (seq !== latestRef.current) return;
+    if (seq !== latestRef.current) return false;
     appliedRef.current = next;
     setActiveLocale(next);
     if (persist) setStoredLocale(next);
     setApplied({ locale: next, messages });
+    return false;
   }, []);
 
   // 목표 언어가 바뀌면(첫 진입·공개↔앱 이동) 그 언어 메시지를 준비한다
   useEffect(() => {
     if (fixedLocale) return;
     if (target !== appliedRef.current) {
-      void applyLocale(target, false);
+      // 받기 실패: 스피너에 막히지 않게 지금 언어(번들된 한국어)로 준비 완료 처리, 저장값은 그대로(다시 고르거나 다음 방문에 재시도)
+      void applyLocale(target, false).then((failed) => {
+        if (failed) setApplied((prev) => ({ ...prev, fallbackFor: target }));
+      });
     } else {
       // 목표가 적용 언어로 돌아오면 걸려 있던 요청을 무효화
       latestRef.current += 1;
@@ -104,11 +111,13 @@ export function I18nProvider({ children, fixedLocale, fixedMessages, loadMessage
     document.documentElement.lang = applied.locale;
   }, [applied.locale]);
 
-  const switchLocale = useCallback((next: AppLocale) => applyLocale(next, true), [applyLocale]);
+  const switchLocale = useCallback(async (next: AppLocale) => {
+    await applyLocale(next, true);
+  }, [applyLocale]);
 
   const control = useMemo<LocaleControl>(
-    () => ({ locale: applied.locale, isLocaleReady: applied.locale === target, switchLocale }),
-    [applied.locale, target, switchLocale],
+    () => ({ locale: applied.locale, isLocaleReady: applied.locale === target || applied.fallbackFor === target, switchLocale }),
+    [applied.locale, applied.fallbackFor, target, switchLocale],
   );
 
   return (

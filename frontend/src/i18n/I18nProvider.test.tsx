@@ -319,6 +319,58 @@ describe('로그인 후 전환 (AC-03c, D-05)', () => {
   });
 });
 
+describe('영어 메시지 첫 로드 실패', () => {
+  test('영어 브라우저 + 영어 조각 받기 실패 → 스피너에 막히지 않고 한국어 화면·언어 버튼 사용 가능', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    setBrowserLanguages(['en-US']);
+    renderSwitching((l) => (l === 'en' ? Promise.reject(new Error('chunk')) : Promise.resolve(koMessages)));
+    await act(async () => {});
+
+    expect(document.querySelector('.animate-spin')).toBeNull();
+    expect(screen.getByTestId('label').textContent).toBe('메뉴 닫기');
+    expect(screen.getByRole('button', { name: '언어' })).not.toBeDisabled();
+    expect(document.documentElement.lang).toBe('ko');
+    expect(getActiveLocale()).toBe('ko');
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  test('저장값 en + 첫 로드 실패 → 저장값 유지, English를 다시 고르면 재시도(실패해도 화면 유지, 성공하면 영어)', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, 'en');
+    const results: Array<'fail' | 'ok'> = ['fail', 'fail', 'ok'];
+    const loader = jest.fn((l: AppLocale) => {
+      if (l === 'ko') return Promise.resolve(koMessages);
+      return results.shift() === 'ok' ? Promise.resolve(enMessages) : Promise.reject(new Error('chunk'));
+    });
+    renderSwitching(loader);
+    await act(async () => {});
+
+    // 첫 로드 실패: 한국어로 표시, 저장값은 지우지 않음
+    expect(document.querySelector('.animate-spin')).toBeNull();
+    expect(screen.getByTestId('label').textContent).toBe('메뉴 닫기');
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
+    expect(loader).toHaveBeenCalledTimes(1);
+
+    // 다시 English → 재시도 실패: 화면 그대로
+    pickLocale('English');
+    await act(async () => {});
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('.animate-spin')).toBeNull();
+    expect(screen.getByTestId('label').textContent).toBe('메뉴 닫기');
+
+    // 한 번 더 English → 재시도 성공: 영어로 교체
+    pickLocale('English');
+    await act(async () => {});
+    expect(loader).toHaveBeenCalledTimes(3);
+    expect(screen.getByTestId('label').textContent).toBe('Close menu');
+    expect(document.documentElement.lang).toBe('en');
+    expect(window.localStorage.getItem(LOCALE_STORAGE_KEY)).toBe('en');
+    expect(mounts).toBe(1);
+    warn.mockRestore();
+  });
+});
+
 describe('고정 언어 루트((en) 루트)', () => {
   test('fixedLocale en: 대기 없이 영어, 브라우저 언어와 무관', () => {
     setAuth({ isInitializing: false, isAuthenticated: true });
