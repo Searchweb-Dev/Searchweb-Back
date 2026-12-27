@@ -54,6 +54,30 @@
     </resultMap>
 
 
+    <!-- 링크 생성자까지 읽는 조회용. 북마크 응답의 link 에는 생성자를 싣지 않는다. -->
+    <resultMap id="LinkLookupResultMap" type="com.web.SearchWeb.bookmark.domain.Link" extends="LinkResultMap">
+        <result property="createdByMemberId" column="created_by_member_id"/>
+    </resultMap>
+
+    <!-- 소유자·삭제 여부 확인용 -->
+    <resultMap id="BookmarkOwnerResultMap" type="com.web.SearchWeb.bookmark.domain.Bookmark">
+        <id property="bookmarkId" column="member_saved_link_id"/>
+        <result property="createdByMemberId" column="created_by_member_id"/>
+        <result property="deletedAt" column="deleted_at"/>
+    </resultMap>
+
+    <!-- 북마크 응답에 싣는 링크 정보. 링크는 여러 회원이 함께 쓰므로 원본 주소는 링크를 만든 회원에게만 주고,
+         다른 회원에게는 표준 주소를 준다. domain 에 주소 전체가 들어간 예전 데이터도 다른 회원에게는 주지 않는다. -->
+    <sql id="visibleLinkColumns">
+        CASE WHEN l.created_by_member_id = msl.created_by_member_id THEN l.original_url
+                    ELSE l.canonical_url END AS original_url,
+               l.canonical_url,
+               CASE WHEN l.created_by_member_id = msl.created_by_member_id OR l.domain !~ '[/?@]' THEN l.domain
+                    END AS domain,
+               l.thumbnail_url
+    </sql>
+
+
     <!-- 북마크 중복 확인 (동일 폴더에 동일 링크) -->
     <select id="checkBookmarkExists" resultType="int">
         SELECT COUNT(*)
@@ -89,7 +113,7 @@
 
     <select id="selectBookmark" parameterType="map" resultMap="BookmarkResultMap">
         SELECT msl.*,
-               l.original_url, l.canonical_url, l.domain, l.thumbnail_url,
+               <include refid="visibleLinkColumns"/>,
                mt.tag_name
           FROM member_saved_link msl
           JOIN link l
@@ -107,8 +131,8 @@
 
 
     <!-- 북마크 기본 조회 (ID 기반, 권한 체크용) -->
-    <select id="findById" parameterType="long" resultMap="BookmarkResultMap">
-        SELECT *
+    <select id="findById" parameterType="long" resultMap="BookmarkOwnerResultMap">
+        SELECT member_saved_link_id, created_by_member_id, deleted_at
           FROM member_saved_link
          WHERE member_saved_link_id = #{bookmarkId}
     </select>
@@ -117,7 +141,7 @@
     <!-- 북마크 목록 조회 -->
     <select id="selectBookmarkList" parameterType="com.web.SearchWeb.bookmark.service.command.BookmarkSearchCommand" resultMap="BookmarkResultMap">
         SELECT msl.*,
-               l.original_url, l.canonical_url, l.domain, l.thumbnail_url,
+               <include refid="visibleLinkColumns"/>,
                mt.tag_name
           FROM (
             SELECT msl.*
@@ -219,7 +243,7 @@
 
 
     <!-- 링크 조회 (canonical_url로) -->
-    <select id="selectLinkByCanonicalUrl" parameterType="String" resultMap="LinkResultMap">
+    <select id="selectLinkByCanonicalUrl" parameterType="String" resultMap="LinkLookupResultMap">
         SELECT * FROM link
         WHERE canonical_url = #{url}
         AND deleted_at IS NULL
@@ -251,11 +275,12 @@
         SET
             display_title = #{displayTitle},
             note = #{note},
-            member_folder_id = #{memberFolderId},
+            member_folder_id = COALESCE(#{memberFolderId, jdbcType=INTEGER}, member_folder_id),
             primary_category_id = #{primaryCategoryId},
             updated_at = now(),
             updated_by_member_id = #{createdByMemberId}
         WHERE member_saved_link_id = #{bookmarkId}
+        AND created_by_member_id = #{createdByMemberId}
         AND deleted_at IS NULL
     </update>
 
