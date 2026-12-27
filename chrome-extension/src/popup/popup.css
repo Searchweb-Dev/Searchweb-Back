@@ -687,6 +687,13 @@ input:focus, textarea:focus {
   color: #c95151; /* 호버 시에만 은은한 레드 텍스트로 강조 */
 }
 
+.ghost.danger,
+.dark .ghost.danger {
+  border-color: #c95151;
+  background: #c95151;
+  color: #ffffff;
+}
+
 button:disabled {
   cursor: not-allowed;
   opacity: 0.5;

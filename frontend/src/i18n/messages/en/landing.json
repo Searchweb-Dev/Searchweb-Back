@@ -24,5 +24,6 @@
     "manageTitle": "Flexible link management",
     "manageDescription": "Combine folders, tags, filters, and sorting, and edit titles and descriptions to manage links your way."
   },
-  "scrollTop": "Back to top"
+  "scrollTop": "Back to top",
+  "goToMyLinks": "Go to My Links"
 }

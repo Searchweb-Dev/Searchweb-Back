@@ -62,11 +62,14 @@ public class MybatisRefreshTokenDao implements RefreshTokenDao {
     }
 
     /**
-     * 특정 회원 ID의 모든 토큰 삭제 (로그아웃 등)
+     * 특정 회원의 웹 세션 토큰 삭제 (확장 세션은 남긴다)
      */
     @Override
-    public void deleteByMemberId(Long memberId) {
-        sqlSession.delete(NAMESPACE + "deleteByMemberId", memberId);
+    public void deleteWebSessionsByMemberId(Long memberId, String extensionSessionPrefix) {
+        Map<String, Object> params = new HashMap<>();
+        params.put("memberId", memberId);
+        params.put("extensionSessionPrefix", extensionSessionPrefix);
+        sqlSession.delete(NAMESPACE + "deleteWebSessionsByMemberId", params);
     }
 
     /**

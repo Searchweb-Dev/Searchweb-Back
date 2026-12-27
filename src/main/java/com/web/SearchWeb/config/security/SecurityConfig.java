@@ -11,12 +11,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -105,7 +109,7 @@ public class SecurityConfig {
                                 .authorizationRequestRepository(cookieAuthorizationRequestRepository))
                         // 로그인 성공 후 사용자 정보(이름, 이메일 등)를 가져와서 처리할 서비스 설정
                         .userInfoEndpoint(userInfo -> userInfo
-                                .userService(customOAuth2MemberService))
+                                .userService(this::loadOAuth2Member))
                         .successHandler(oAuth2SuccessHandler)
                         .failureHandler(oAuth2FailureHandler));
 
@@ -116,6 +120,19 @@ public class SecurityConfig {
         return http.build();
     }
 
+
+    /**
+     * 회원 처리 중의 DB 장애 같은 오류도 로그인 실패로 바꾼다. 그대로 두면 실패 핸들러를 거치지 않아 이유 없는 오류 화면이 나온다.
+     */
+    private OAuth2User loadOAuth2Member(OAuth2UserRequest userRequest) {
+        try {
+            return customOAuth2MemberService.loadUser(userRequest);
+        } catch (AuthenticationException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new InternalAuthenticationServiceException("소셜 회원 처리 중 서버 오류", e);
+        }
+    }
 
     @Bean
     public JwtAuthenticationFilter jwtAuthenticationFilter() {

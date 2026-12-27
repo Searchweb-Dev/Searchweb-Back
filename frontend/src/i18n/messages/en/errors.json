@@ -1,3 +1,8 @@
 {
-  "default": "Something went wrong. Please try again in a moment."
+  "default": "Something went wrong. Please try again in a moment.",
+  "notFound": {
+    "title": "Page not found",
+    "description": "The address may be wrong, or the page may no longer exist.",
+    "home": "Go to the home page"
+  }
 }

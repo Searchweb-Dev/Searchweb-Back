@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { buildBackendUrl } from '@/lib/config/backend';
+import type { LoginErrorCode } from '@/lib/auth/loginError';
 
 /**
  * 전역 인증 상태 관리 스토어 (Zustand)
@@ -21,7 +22,7 @@ interface AuthState {
   isAuthenticated: boolean;    // 로그인 여부
   isInitializing: boolean;     // 초기화(로딩) 진행 여부
   member: Member | null;       // 사용자 프로필 정보
-  authError: string | null;    // 인증 실패 사유 — 서버/네트워크 오류 시에만 저장, 단순 만료는 null
+  authError: LoginErrorCode | null; // 로그인 상태를 확인하지 못한 이유 — 서버/네트워크 오류 시에만 저장, 단순 만료는 null
 
   setAccessToken: (token: string) => void;
   setMember: (member: Member) => void;
@@ -34,6 +35,16 @@ let initializePromise: Promise<void> | null = null;
 
 let latestInitId = 0;        // 최신 초기화 요청 식별자: 로그아웃 시 진행 중인 초기화를 무효화하기 위해 사용
 let initializePromiseId = 0; // 현재 실행 중인 Promise의 ID: logout 후에도 stale Promise 재사용을 방지
+
+/** 401/403은 만료 또는 미로그인이라 안내하지 않고, 그 밖은 서버 문제로 안내한다. */
+function authErrorOf(status: number): LoginErrorCode | null {
+  return isLoginRejected(status) ? null : 'server_error';
+}
+
+/** 서버가 로그인을 인정하지 않는다고 답한 경우. 이때만 로그아웃으로 처리한다. */
+export function isLoginRejected(status: number): boolean {
+  return status === 401 || status === 403;
+}
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   accessToken: null,
@@ -106,13 +117,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (myInitId !== latestInitId) return;
 
         if (!refreshResponse.ok) {
-          // 401/403 → 정상적인 만료 또는 미로그인 → 메시지 없이 조용히 로그인 페이지로
-          // 5xx  → 서버 문제 → 사용자에게 안내 메시지 표시
-          const authError =
-            refreshResponse.status >= 500
-              ? '일시적인 문제가 발생했습니다. 잠시 후 다시 시도해주세요.'
-              : null;
-          set({ isAuthenticated: false, isInitializing: false, accessToken: null, authError });
+          set({
+            isAuthenticated: false,
+            isInitializing: false,
+            accessToken: null,
+            authError: authErrorOf(refreshResponse.status),
+          });
           return;
         }
 
@@ -144,7 +154,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           });
         } else {
           // 내 정보 조회 실패 → 인증 불완전으로 처리
-          set({ isAuthenticated: false, accessToken: null, isInitializing: false });
+          set({
+            isAuthenticated: false,
+            accessToken: null,
+            isInitializing: false,
+            authError: authErrorOf(memberResponse.status),
+          });
         }
       } catch {
         // 에러 발생 시에도 최종 체크 후 상태 변경
@@ -152,7 +167,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         set({
           isAuthenticated: false,
           accessToken: null,
-          authError: '인터넷 연결을 확인해주세요.',
+          authError: 'network_error',
           isInitializing: false,
         });
       } finally {
