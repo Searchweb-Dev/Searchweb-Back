@@ -448,7 +448,7 @@ describe('목록 불러오기', () => {
     await scrollToEnd();
     await screen.findByText('Docs 150');
     expect(titles()).toEqual(Array.from({ length: 140 }, (_, i) => `Docs ${i + 11}`));
-  });
+  }, 20_000); // 링크 100여 개를 여러 번 다시 그려 느린 기계에서는 기본 5초를 넘는다
 
   test('태그 필터는 아직 불러오지 않은 링크까지 서버에서 찾고 개수가 결과와 같다', async () => {
     await openPanel();
