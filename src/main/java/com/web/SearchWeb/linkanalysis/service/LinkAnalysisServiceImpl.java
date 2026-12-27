@@ -25,8 +25,6 @@ import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -77,6 +75,7 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
     private final MemberTagService tagService;                   // 기존 태그 조회
     private final BookmarkDao bookmarkDao;                       // 폴더 컨텍스트 조회 (LATERAL aggregation)
     private final ObjectMapper objectMapper;                     // JSON 파싱
+    private final OutboundUrlGuard outboundUrlGuard;             // 접속 가능한 외부 주소인지 검사
 
     // properties에서 파일 경로를 읽어 Resource로 주입 (예: classpath:prompts/system.txt)
     // 프롬프트 수정 시 txt 파일만 변경
@@ -130,7 +129,7 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
      */
     @Override
     public LinkAnalysisResult analyze(Long memberId, String url, LinkAnalysisLanguage language) {
-        validateUrl(url);  // URL 유효성 검사
+        outboundUrlGuard.check(url);  // URL 형식·내부망 주소 검사
         LinkAnalysisLanguage lang = language != null ? language : LinkAnalysisLanguage.KO;
         PromptSet promptSet = promptSetFor(lang);
 
@@ -139,7 +138,7 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
 
         // 2. 사용자 기존 폴더/태그 조회 (AI 프롬프트에 포함하여 기존 데이터와 매칭)
         List<MemberFolder> folders = folderService.listRootFolders(memberId, memberId);
-        List<MemberTag> tags = tagService.listByOwner(memberId);
+        List<MemberTag> tags = tagService.listByOwner(memberId, memberId);
 
         // 3. 폴더 컨텍스트 enrichment — 실패 시 빈 List 반환 → fallback 경로
         List<FolderContext> folderContexts = enrichFolderContext(memberId);
@@ -199,46 +198,6 @@ public class LinkAnalysisServiceImpl implements LinkAnalysisService {
         } catch (Exception e) {
             log.warn("\n========== [AI 분석 실패] ==========\n  Graceful degradation 적용\n  사유: {}\n====================================", e.getMessage());
             return buildFallbackResult(page);
-        }
-    }
-
-
-    /**
-     * URL 유효성 검증
-     * - null/빈값 체크
-     * - 스킴이 정확히 http 또는 https인지 확인 (startsWith 대신 equals 사용)
-     * - 호스트 null/blank 체크
-     * - DNS 해석 후 loopback·link-local·private 대역 차단 (SSRF 방어)
-     */
-    private void validateUrl(String url) {
-        if (url == null || url.isBlank()) {
-            throw LinkAnalysisException.of(LinkAnalysisErrorCode.INVALID_URL);
-        }
-        try {
-            URI uri = new URI(url);
-            String scheme = uri.getScheme();
-            if (!"http".equals(scheme) && !"https".equals(scheme)) {
-                throw LinkAnalysisException.of(LinkAnalysisErrorCode.INVALID_URL);
-            }
-
-            String host = uri.getHost();
-            if (host == null || host.isBlank()) {
-                throw LinkAnalysisException.of(LinkAnalysisErrorCode.INVALID_URL);
-            }
-
-            // InetAddress: DNS 해석(도메인 → IP) + IP 주소 유형 판별 유틸리티
-            // getByName()이 실제 DNS 조회를 수행하므로 존재하지 않는 호스트는 여기서 예외 발생
-            InetAddress address = InetAddress.getByName(host);
-            if (address.isLoopbackAddress()           // 127.x.x.x, ::1
-                    || address.isLinkLocalAddress()   // 169.254.x.x (AWS/GCP 메타데이터), fe80::/10
-                    || address.isSiteLocalAddress()   // 10.x.x.x, 172.16-31.x.x, 192.168.x.x
-                    || address.isAnyLocalAddress()) { // 0.0.0.0, ::
-                throw LinkAnalysisException.of(LinkAnalysisErrorCode.BLOCKED_HOST);
-            }
-        } catch (LinkAnalysisException e) {
-            throw e;
-        } catch (Exception e) {
-            throw LinkAnalysisException.of(LinkAnalysisErrorCode.INVALID_URL);
         }
     }
 

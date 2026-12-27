@@ -29,6 +29,11 @@
         </if>
     </sql>
 
+    <!-- 원본 주소는 링크를 만든 회원에게만, 다른 회원에게는 표준 주소를 준다 (bookmark-mapper 의 visibleLinkColumns 와 같은 기준) -->
+    <sql id="visibleOriginalUrl">
+        CASE WHEN l.created_by_member_id = msl.created_by_member_id THEN l.original_url ELSE l.canonical_url END
+    </sql>
+
     <resultMap id="SummaryRowMap" type="com.web.SearchWeb.dashboard.dao.CalendarRows$SummaryRow">
         <result property="kstDate" column="kst_date" javaType="java.time.LocalDate"/>
         <result property="bookmarkId" column="bookmark_id"/>
@@ -41,7 +46,7 @@
         SELECT (msl.created_at AT TIME ZONE 'Asia/Seoul')::date AS kst_date,
                msl.member_saved_link_id AS bookmark_id,
                msl.created_at AS created_at,
-               l.original_url AS original_url,
+               <include refid="visibleOriginalUrl"/> AS original_url,
                l.favicon_url AS favicon_url
         <include refid="calendarBase"/>
          ORDER BY msl.created_at DESC, msl.member_saved_link_id DESC
@@ -67,7 +72,7 @@
     <select id="selectDayLinks" resultMap="DayLinkRowMap">
         SELECT msl.member_saved_link_id AS bookmark_id,
                msl.display_title AS title,
-               l.original_url AS original_url,
+               <include refid="visibleOriginalUrl"/> AS original_url,
                l.favicon_url AS favicon_url,
                msl.created_at AS created_at,
                mf.member_folder_id AS folder_id,

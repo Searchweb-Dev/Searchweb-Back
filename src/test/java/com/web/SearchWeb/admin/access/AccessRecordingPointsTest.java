@@ -1,5 +1,6 @@
 package com.web.SearchWeb.admin.access;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.web.SearchWeb.auth.controller.ExtensionAuthController;
 import com.web.SearchWeb.auth.controller.dto.AuthRequests;
 import com.web.SearchWeb.auth.controller.dto.AuthResponses;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -54,7 +56,7 @@ class AccessRecordingPointsTest {
         recorder = mock(AccessRecorder.class);
         JwtProperties props = new JwtProperties("x".repeat(44), 60_000, 600_000, "/api/auth");
         handler = new OAuth2SuccessHandler(authService, codeService, props,
-                mock(HttpCookieOAuth2AuthorizationRequestRepository.class), recorder);
+                mock(HttpCookieOAuth2AuthorizationRequestRepository.class), recorder, new ObjectMapper());
         ReflectionTestUtils.setField(handler, "oauth2RedirectUri", WEB);
         ReflectionTestUtils.setField(handler, "extensionAllowedRedirectUris", EXT);
         ReflectionTestUtils.setField(handler, "cookieSecure", false);
@@ -103,6 +105,21 @@ class AccessRecordingPointsTest {
         // 코드 발급 단계는 아직 로그인 완료가 아니다 → 교환 성공 때 기록
         verifyNoInteractions(recorder);
         assertThat(res.getRedirectedUrl()).contains("code=code-1");
+    }
+
+    @Test
+    void blockedMemberGets403WithoutTokenOrRecord() throws Exception {
+        doThrow(AuthException.of(AuthErrorCode.AUTH_MEMBER_BLOCKED)).when(authService).validateNotBlocked(7L);
+        for (String redirect : new String[]{null, EXT}) {
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            handler.onAuthenticationSuccess(requestWithRedirect(redirect), res, auth(7L));
+            assertThat(res.getStatus()).isEqualTo(403);
+            assertThat(res.getContentAsString()).contains("A008");
+            assertThat(res.getRedirectedUrl()).isNull();
+            assertThat(res.getHeader("Set-Cookie")).isNull();
+        }
+        verify(authService, never()).issueRefreshToken(anyLong());
+        verifyNoInteractions(codeService, recorder);
     }
 
     @Test

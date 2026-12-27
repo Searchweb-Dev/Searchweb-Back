@@ -33,6 +33,7 @@ import java.util.UUID;
 public class AuthServiceImpl implements AuthService {
 
     private static final long REFRESH_TOKEN_GRACE_SECONDS = 10L; // 토큰 로테이션 시 중복 요청(Race Condition)을 허용할 유예 시간 (초 단위)
+    private static final String STATUS_BLOCKED = "blocked"; // member.status 값
     private final JwtUtils jwtUtils;
     private final RefreshTokenDao refreshTokenDao;
     private final MemberDao memberDao;
@@ -47,7 +48,7 @@ public class AuthServiceImpl implements AuthService {
     public String issueRefreshToken(Long memberId) {
         // [핵심] 동시 로그인 요청 시 단일 세션 보장을 위해 member 레코드에 쓰기 락(FOR UPDATE)을 걸어 트랜잭션을 직렬화함.
         // 먼저 락을 획득한 트랜잭션이 기존 토큰을 삭제하고 새 토큰을 insert할 때까지 다른 트랜잭션은 대기함.
-        memberDao.findByMemberIdForUpdate(memberId);
+        rejectBlocked(memberDao.findByMemberIdForUpdate(memberId));
 
         // 신규 로그인 시도 - 기존 토큰 정리 후 새 세션 시작
         refreshTokenDao.deleteByMemberId(memberId);
@@ -64,6 +65,7 @@ public class AuthServiceImpl implements AuthService {
      */
     @Override
     public AuthResponses.TokenPair issueTokenPairWithoutRevoking(Long memberId) {
+        validateNotBlocked(memberId);
         RefreshToken refreshToken = createAndSaveRefreshToken(memberId, UUID.randomUUID().toString(), 1);
         return buildTokenPair(refreshToken);
     }
@@ -96,6 +98,9 @@ public class AuthServiceImpl implements AuthService {
             refreshTokenDao.deleteByTokenHash(hashedToken);
             throw AuthException.of(AuthErrorCode.AUTH_TOKEN_EXPIRED);
         }
+
+        // 차단된 회원은 갱신할 수 없다. 토큰은 지우지 않아 차단이 풀리면 이어서 쓸 수 있다.
+        validateNotBlocked(storedRefreshToken.getMemberId());
 
         // 4. 로테이션 이력 확인 (Grace Period 처리)
         if (storedRefreshToken.getReplacedByVersion() != null) {
@@ -161,6 +166,15 @@ public class AuthServiceImpl implements AuthService {
     }
 
     
+    /**
+     * 차단된 회원이면 403 예외
+     */
+    @Override
+    public void validateNotBlocked(Long memberId) {
+        rejectBlocked(memberDao.findByMemberId(memberId));
+    }
+
+
     /**
      * 로그아웃 처리 (해당 리프레시 토큰 즉시 무효화)
      */
@@ -263,6 +277,13 @@ public class AuthServiceImpl implements AuthService {
             throw AuthException.of(AuthErrorCode.AUTH_UNAUTHORIZED);
         }
         return member.getRole();
+    }
+
+    private void rejectBlocked(Member member) {
+        if (member != null && STATUS_BLOCKED.equals(member.getStatus())) {
+            log.warn("[Auth] 차단된 회원의 로그인 또는 갱신 거절: memberId={}", member.getMemberId());
+            throw AuthException.of(AuthErrorCode.AUTH_MEMBER_BLOCKED);
+        }
     }
 
     private boolean hasText(String value) {

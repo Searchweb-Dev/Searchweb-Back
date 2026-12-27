@@ -6,18 +6,23 @@ import com.web.SearchWeb.linkanalysis.domain.LinkAnalysisLanguage;
 import com.web.SearchWeb.linkanalysis.domain.PageContent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jsoup.Connection;
 import org.jsoup.Jsoup;
+import org.jsoup.UnsupportedMimeTypeException;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.jsoup.select.Elements;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
 import java.net.URI;
+import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 링크 콘텐츠 추출기
@@ -30,9 +35,11 @@ import java.util.List;
 public class LinkMetadataExtractor {
 
     private final ObjectMapper objectMapper;
+    private final OutboundUrlGuard outboundUrlGuard;
     private static final String USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"; // 봇 차단 회피용
     private static final int TIMEOUT_MS = 5000;          // HTTP 연결 타임아웃 (ms)
     private static final int MAX_BODY_SIZE = 512 * 1024; // 크롤링 본문 최대 크기 (512KB)
+    private static final int MAX_REDIRECTS = 5;          // 따라갈 리다이렉트 최대 횟수
     private static final int MAX_TEXT_LENGTH = 1500;     // AI 전달용 본문 최대 길이
     private static final String ACCEPT_LANGUAGE_KO = "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7"; // 한국어 우선
     private static final String ACCEPT_LANGUAGE_EN = "en-US,en;q=0.9,ko;q=0.5";             // 영어 우선
@@ -69,14 +76,12 @@ public class LinkMetadataExtractor {
 
         try {
             // Jsoup 크롤링
-            Document doc = Jsoup.connect(url)
+            Document doc = fetch(url, Jsoup.newSession()
                     .timeout(TIMEOUT_MS)
-                    .followRedirects(true)
                     .maxBodySize(MAX_BODY_SIZE)
                     .userAgent(USER_AGENT)
                     .header("Accept-Language", acceptLanguageFor(language))
-                    .referrer("https://www.google.com/")
-                    .get();
+                    .referrer("https://www.google.com/"), false);
 
             String title = extractTitle(doc, domain);          // 제목 추출
             String description = extractDescription(doc);      // 설명(Description) 추출
@@ -114,6 +119,43 @@ public class LinkMetadataExtractor {
     }
 
 
+    /**
+     * 페이지를 가져온다.
+     * - 자동 리다이렉트를 끄고, 접속할 주소마다 OutboundUrlGuard 검사를 거친 뒤 직접 따라간다
+     * - 같은 세션으로 요청해 리다이렉트 중 받은 쿠키를 해당 사이트에만 다시 보낸다
+     */
+    private Document fetch(String url, Connection session, boolean anyContentType) throws IOException {
+        // 리다이렉트 응답의 콘텐츠 타입은 상관없으므로 마지막 응답에서만 직접 확인한다
+        session.followRedirects(false).ignoreContentType(true);
+
+        URL target = outboundUrlGuard.check(url);
+        for (int redirects = 0; ; redirects++) {
+            Connection.Response response = session.newRequest().url(target).execute();
+            String location = response.header("Location");
+            if (response.statusCode() >= 300 && response.statusCode() < 400 && location != null) {
+                response.bodyStream().close();
+                if (redirects == MAX_REDIRECTS) {
+                    throw new IOException("Too many redirects");
+                }
+                target = outboundUrlGuard.check(new URL(target, location.trim()).toString());
+                continue;
+            }
+            if (!anyContentType && !isParsable(response.contentType())) {
+                response.bodyStream().close();
+                throw new UnsupportedMimeTypeException("Unhandled content type", response.contentType(), target.toString());
+            }
+            return response.parse();
+        }
+    }
+
+    /** Jsoup 기본 규칙과 같다: text/*, XML 계열만 해석한다. */
+    private static boolean isParsable(String contentType) {
+        if (contentType == null) return true;
+        String type = contentType.toLowerCase(Locale.ROOT);
+        return type.startsWith("text/") || type.matches("\\w+/\\w*\\+?xml.*");
+    }
+
+
     /** 
      * URL에서 도메인(호스트) 추출, 실패 시 원본 URL 반환 
      */
@@ -136,10 +178,7 @@ public class LinkMetadataExtractor {
         try {
             String encodedUrl = URLEncoder.encode(url, StandardCharsets.UTF_8);
             String oEmbedUrl = "https://www.youtube.com/oembed?url=" + encodedUrl + "&format=json";
-            Document doc = Jsoup.connect(oEmbedUrl)
-                    .ignoreContentType(true)  // JSON 응답 수신용
-                    .timeout(3000)
-                    .get();
+            Document doc = fetch(oEmbedUrl, Jsoup.newSession().timeout(3000), true);  // JSON 응답 수신용
 
             // JSON 파싱
             JsonNode root = objectMapper.readTree(doc.text());

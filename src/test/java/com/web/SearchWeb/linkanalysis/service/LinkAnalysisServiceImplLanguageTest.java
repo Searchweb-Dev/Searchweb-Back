@@ -43,7 +43,7 @@ class LinkAnalysisServiceImplLanguageTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        service = new LinkAnalysisServiceImpl(null, null, null, null, null, new ObjectMapper());
+        service = new LinkAnalysisServiceImpl(null, null, null, null, null, new ObjectMapper(), null);
         LinkAnalysisTestSupport.initWithClasspathPrompts(service);
     }
 
@@ -177,13 +177,13 @@ class LinkAnalysisServiceImplLanguageTest {
         MemberFolderService folderService = mock(MemberFolderService.class);
         MemberTagService tagService = mock(MemberTagService.class);
         BookmarkDao bookmarkDao = mock(BookmarkDao.class);
-        LinkAnalysisServiceImpl analyzer = new LinkAnalysisServiceImpl(chatClient, extractor, folderService, tagService, bookmarkDao, new ObjectMapper());
+        LinkAnalysisServiceImpl analyzer = new LinkAnalysisServiceImpl(chatClient, extractor, folderService, tagService, bookmarkDao, new ObjectMapper(), new OutboundUrlGuard());
         LinkAnalysisTestSupport.initWithClasspathPrompts(analyzer);
 
         String url = "http://93.184.216.34/page";
         when(extractor.extract(url, LinkAnalysisLanguage.EN)).thenReturn(page(true));
         when(folderService.listRootFolders(anyLong(), anyLong())).thenReturn(fewFolders());
-        when(tagService.listByOwner(anyLong())).thenReturn(tags());
+        when(tagService.listByOwner(anyLong(), anyLong())).thenReturn(tags());
         when(bookmarkDao.selectFolderContexts(anyLong(), anyInt(), anyInt())).thenReturn(List.of());
         when(chatClient.prompt().system(anyString()).user(anyString()).call().content())
                 .thenReturn(aiJson("Unsorted", "docs", "tool"));

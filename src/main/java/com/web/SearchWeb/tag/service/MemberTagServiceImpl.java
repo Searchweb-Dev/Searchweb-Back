@@ -16,7 +16,8 @@ public class MemberTagServiceImpl implements MemberTagService {
 
     @Override
     @Transactional
-    public Long create(Long ownerMemberId, String tagName) {
+    public Long create(Long memberId, Long ownerMemberId, String tagName) {
+        validateOwner(memberId, ownerMemberId);
         validateTagName(tagName);
 
         if (memberTagJpaDao.existsByOwnerMemberIdAndTagName(ownerMemberId, tagName)) {
@@ -33,35 +34,47 @@ public class MemberTagServiceImpl implements MemberTagService {
 
     @Override
     @Transactional(readOnly = true)
-    public MemberTag get(Long memberTagId) {
-        return memberTagJpaDao.findById(memberTagId)
-            .orElseThrow(TagException.NotFound::new);
+    public MemberTag get(Long memberId, Long memberTagId) {
+        return getOwnedTag(memberId, memberTagId);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<MemberTag> listByOwner(Long ownerMemberId) {
+    public List<MemberTag> listByOwner(Long memberId, Long ownerMemberId) {
+        validateOwner(memberId, ownerMemberId);
         return memberTagJpaDao.findAllByOwnerMemberId(ownerMemberId);
     }
 
     @Override
     @Transactional
-    public void update(Long memberTagId, String tagName) {
+    public void update(Long memberId, Long memberTagId, String tagName) {
+        MemberTag tag = getOwnedTag(memberId, memberTagId);
         validateTagName(tagName);
-
-        MemberTag tag = memberTagJpaDao.findById(memberTagId)
-            .orElseThrow(TagException.NotFound::new);
 
         tag.changeName(tagName);
     }
 
     @Override
     @Transactional
-    public void delete(Long memberTagId) {
-        if (!memberTagJpaDao.existsById(memberTagId)) {
-            return;
+    public void delete(Long memberId, Long memberTagId) {
+        // 이미 없는 태그의 삭제는 성공으로 본다
+        memberTagJpaDao.findById(memberTagId).ifPresent(tag -> {
+            validateOwner(memberId, tag.getOwnerMemberId());
+            memberTagJpaDao.delete(tag);
+        });
+    }
+
+    private MemberTag getOwnedTag(Long memberId, Long memberTagId) {
+        MemberTag tag = memberTagJpaDao.findById(memberTagId)
+            .orElseThrow(TagException.NotFound::new);
+        validateOwner(memberId, tag.getOwnerMemberId());
+        return tag;
+    }
+
+    private void validateOwner(Long memberId, Long ownerMemberId) {
+        if (memberId == null || !memberId.equals(ownerMemberId)) {
+            throw new TagException.Forbidden();
         }
-        memberTagJpaDao.deleteById(memberTagId);
     }
 
     private void validateTagName(String tagName) {

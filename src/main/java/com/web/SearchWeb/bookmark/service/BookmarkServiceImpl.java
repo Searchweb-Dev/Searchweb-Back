@@ -5,6 +5,7 @@ import com.web.SearchWeb.bookmark.dao.BookmarkDao;
 import com.web.SearchWeb.bookmark.domain.Bookmark;
 import com.web.SearchWeb.bookmark.domain.Link;
 import com.web.SearchWeb.bookmark.service.command.BookmarkSearchCommand;
+import com.web.SearchWeb.bookmark.support.LinkUrlNormalizer;
 import com.web.SearchWeb.bookmark.service.command.BookmarkFolderTarget;
 import com.web.SearchWeb.bookmark.controller.dto.BookmarkCreateResponse;
 
@@ -22,7 +23,6 @@ import com.web.SearchWeb.config.exception.CommonErrorCode;
 import com.web.SearchWeb.bookmark.dto.MemberTagResultDto;
 import com.web.SearchWeb.folder.service.MemberFolderService;
 import com.web.SearchWeb.linkanalysis.service.LinkMetadataExtractor;
-import java.net.URI;
 import java.util.ArrayList;
 
 import java.util.HashSet;
@@ -33,6 +33,8 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class BookmarkServiceImpl implements BookmarkService {
+
+    private static final int LINK_TEXT_MAX_LENGTH = 255; // link.title, link.domain 칸 길이
 
     private final BookmarkDao bookmarkDao;
     private final LinkMetadataExtractor linkMetadataExtractor;
@@ -151,6 +153,12 @@ public class BookmarkServiceImpl implements BookmarkService {
     @Transactional
     public Long updateBookmark(Long memberId, Long bookmarkId, Long memberFolderId, String displayTitle,
                                String note, Long primaryCategoryId, String tags) {
+        // 0. 소유자 확인: 자기 북마크를 자기 폴더로만 옮길 수 있다 (폴더 값이 없으면 기존 폴더 유지)
+        validateBookmarkOwner(bookmarkId, memberId);
+        if (memberFolderId != null) {
+            memberFolderService.get(memberId, memberFolderId);
+        }
+
         try {
             // 1. Entity 생성 (도메인 생성 로직을 서비스 계층으로 이동)
             Bookmark bookmark = Bookmark.builder()
@@ -251,21 +259,19 @@ public class BookmarkServiceImpl implements BookmarkService {
     @Override
     @Transactional
     public Link getOrCreateLink(String url, Long createdByMemberId) {
-        // URL 정규화 (canonical URL 생성)
-        String canonicalUrl = normalizeUrl(url);
-
-        // 정규화된 URL로 기존 링크가 있는지 확인 (데이터 정합성 보장)
-        Link existingLink = bookmarkDao.selectLinkByCanonicalUrl(canonicalUrl);
-        if (existingLink != null) {
-            return existingLink;
+        // 저장된 링크 중 같은 주소가 있으면 재사용
+        LinkLookup lookup = lookUpLink(url, createdByMemberId);
+        if (lookup.link() != null) {
+            return lookup.link();
         }
 
         // 새 링크 생성
+        String host = LinkUrlNormalizer.hostOf(url);
         Link newLink = Link.builder()
-                .canonicalUrl(canonicalUrl)
+                .canonicalUrl(lookup.canonicalUrl())
                 .originalUrl(url)
-                .domain(extractDomain(url))
-                .title(url)  // 기본값, 나중에 메타데이터 추출로 업데이트
+                .domain(truncate(host != null ? host : lookup.canonicalUrl()))
+                .title(truncate(url))  // 기본값, 나중에 메타데이터 추출로 업데이트
                 .primaryCategoryId(1L)  // 기본 카테고리
                 .createdByMemberId(createdByMemberId)
                 .build();
@@ -280,64 +286,58 @@ public class BookmarkServiceImpl implements BookmarkService {
      */
     @Override
     public boolean checkBookmarkExistsByUrl(Long memberId, String url) {
-        String canonicalUrl = normalizeUrl(url);
-        // Link가 존재하는지 먼저 확인 (최적화)
-        Link link = bookmarkDao.selectLinkByCanonicalUrl(canonicalUrl);
-        if (link == null) {
-            return false;
-        }
-        // Link ID로 북마크 테이블 조회
-        return bookmarkDao.checkBookmarkExistsByUrl(memberId, canonicalUrl) > 0;
+        Link link = lookUpLink(url, memberId).link();
+        return link != null && bookmarkDao.checkBookmarkExistsByUrl(memberId, link.getCanonicalUrl()) > 0;
     }
 
 
     /**
-     * URL 정규화 (canonical URL 생성)
-     * 식별에 필요한 핵심 파라미터(예: 유튜브 v)는 보존하고 나머지는 제거함
+     * 회원이 저장하려는 주소와 같은 링크를 찾는다.
+     *
+     * 예전에는 쿼리·포트·프래그먼트가 다른 주소도 링크 하나로 합쳐 저장했다. 원본 주소(originalUrl)는 링크를 만든
+     * 회원에게만 보여 주므로, 만든 회원 본인이면 원본 주소까지 같은지 확인하고 재사용한다.
      */
-    private String normalizeUrl(String url) {
-        if (url == null || url.isBlank()) return "";
-        try {
-            URI uri = new URI(url.trim()).normalize();
-            
-            String scheme = (uri.getScheme() != null) ? uri.getScheme().toLowerCase() : "https";
-            String host = (uri.getHost() != null) ? uri.getHost().toLowerCase() : "";
-            String path = uri.getPath();
-            String query = uri.getQuery();
+    private LinkLookup lookUpLink(String url, Long memberId) {
+        String canonicalUrl = LinkUrlNormalizer.normalize(url);
 
-            StringBuilder sb = new StringBuilder();
-            sb.append(scheme).append("://").append(host);
-
-            if (path != null && !path.isEmpty()) {
-                if (path.length() > 1 && path.endsWith("/")) {
-                    path = path.substring(0, path.length() - 1);
-                }
-                sb.append(path);
+        // 1. 본인이 예전 기준으로 저장한 같은 주소가 있으면 그 링크를 쓴다 (중복 저장 방지)
+        String legacyUrl = LinkUrlNormalizer.legacyNormalize(url);
+        if (!legacyUrl.equals(canonicalUrl)) {
+            Link legacyLink = bookmarkDao.selectLinkByCanonicalUrl(legacyUrl);
+            if (legacyLink != null && isCreator(legacyLink, memberId) && hasSameOriginal(legacyLink, canonicalUrl)) {
+                return new LinkLookup(canonicalUrl, legacyLink);
             }
-
-            // 식별 파라미터 처리 (Whitelisting)
-            if (query != null && !query.isEmpty()) {
-                String[] params = query.split("&");
-                StringBuilder filteredQuery = new StringBuilder();
-                
-                for (String param : params) {
-                    // 유튜브 동영상 고유 ID (v) 보존
-                    if (param.startsWith("v=")) {
-                        if (filteredQuery.length() > 0) filteredQuery.append("&");
-                        filteredQuery.append(param);
-                    }
-                    // 추가적인 식별 파라미터가 필요하면 여기에 추가 가능
-                }
-
-                if (filteredQuery.length() > 0) {
-                    sb.append("?").append(filteredQuery.toString());
-                }
-            }
-
-            return sb.toString();
-        } catch (Exception e) {
-            return url.trim();
         }
+
+        // 2. 새 기준으로 찾는다
+        Link link = bookmarkDao.selectLinkByCanonicalUrl(canonicalUrl);
+        if (link != null && isCreator(link, memberId) && !hasSameOriginal(link, canonicalUrl)) {
+            // 본인이 예전에 ?id=1 을 저장하며 만든 링크가 쿼리 없는 주소를 차지한 경우다. 그대로 쓰면 ?id=1 이 열리므로
+            // 따로 만든다. 표준 주소는 유일해야 해서, 정규화 결과에는 나오지 않는 빈 프래그먼트를 붙여 구분한다.
+            canonicalUrl += "#";
+            link = bookmarkDao.selectLinkByCanonicalUrl(canonicalUrl);
+        }
+        return new LinkLookup(canonicalUrl, link);
+    }
+
+    private boolean isCreator(Link link, Long memberId) {
+        return memberId != null && memberId.equals(link.getCreatedByMemberId());
+    }
+
+    private boolean hasSameOriginal(Link link, String canonicalUrl) {
+        return canonicalUrl.equals(LinkUrlNormalizer.normalize(link.getOriginalUrl()));
+    }
+
+    /** @param canonicalUrl 새로 만들 때 쓸 표준 주소, @param link 재사용할 링크(없으면 null) */
+    private record LinkLookup(String canonicalUrl, Link link) {
+    }
+
+    /** DB 의 글자 수 기준(코드 포인트)으로 자른다. */
+    private String truncate(String value) {
+        if (value == null || value.codePointCount(0, value.length()) <= LINK_TEXT_MAX_LENGTH) {
+            return value;
+        }
+        return value.substring(0, value.offsetByCodePoints(0, LINK_TEXT_MAX_LENGTH));
     }
 
     
@@ -349,19 +349,6 @@ public class BookmarkServiceImpl implements BookmarkService {
         return linkMetadataExtractor.extract(url).getTitle();
     }
 
-    /**
-     * URL에서 도메인 추출
-     */
-    private String extractDomain(String url) {
-        try {
-            URI uri = new URI(url);
-            String host = uri.getHost();
-            return host != null ? host : url;
-        } catch (Exception e) {
-            return url;
-        }
-    }
-    
     /**
      * 태그 문자열 처리 및 저장
      * @param bookmarkId 북마크 ID

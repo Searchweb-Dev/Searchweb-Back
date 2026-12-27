@@ -28,6 +28,7 @@ const SPEC_EN: Record<string, string> = {
   A005: "You don't have permission to do this.",
   A006: 'The login link is invalid. Please try again.',
   A007: "This login method isn't supported.",
+  A008: 'This account has been restricted.',
   A500: "We couldn't log you in. Please try again.",
   M001: "We couldn't complete login. Please try again.",
   F001: 'Folder not found.',
@@ -45,6 +46,7 @@ const SPEC_EN: Record<string, string> = {
   B003: "You don't have permission to change this link.",
   B004: 'Please choose a valid folder.',
   T001: 'Tag not found.',
+  T002: "You don't have permission to access this tag.",
   LA001: 'Please enter a valid URL.',
   LA002: "We couldn't load this page.",
   LA003: 'AI analysis is unavailable right now.',
@@ -144,11 +146,11 @@ describe('백엔드 ErrorCode 대조 (설계 Q-10)', () => {
     return codes;
   }
 
-  test('관리자 code(ADM*) 2개를 뺀 서버 code 34개 = 영어 표의 code(AUTH_EXPIRED 제외)', () => {
+  test('관리자 code(ADM*) 2개를 뺀 서버 code 36개 = 영어 표의 code(AUTH_EXPIRED 제외)', () => {
     const codes = backendCodes();
-    expect(codes).toHaveLength(36);
+    expect(codes).toHaveLength(38);
     const user = codes.filter((c) => !c.startsWith('ADM')).sort();
-    expect(user).toHaveLength(34);
+    expect(user).toHaveLength(36);
     const table = Object.keys(apiErrorsEn).filter((c) => c !== 'AUTH_EXPIRED').sort();
     expect(table).toEqual(user);
   });
