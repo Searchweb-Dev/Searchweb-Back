@@ -1,0 +1,388 @@
+package com.web.SearchWeb.bookmark;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.web.SearchWeb.auth.service.AuthService;
+import com.web.SearchWeb.auth.service.ExtensionAuthCodeService;
+import com.web.SearchWeb.config.jwt.JwtUtils;
+import com.web.SearchWeb.dashboard.PgItGuard;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import javax.sql.DataSource;
+import java.net.URI;
+import java.sql.Connection;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 링크·태그·로그인 API 를 실제 HTTP(RANDOM_PORT, 실제 보안 필터·JWT) + 격리 PostgreSQL 로 확인한다.
+ * 실행 전제는 PgItGuard 와 같다. 데이터는 전부 합성값이다.
+ */
+@Tag("pg-it")
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "spring.profiles.active=pgit",
+        "spring.datasource.driver-class-name=org.postgresql.Driver",
+        "jwt.secret=" + LinkOwnershipPgIntegrationTest.SECRET,
+        "jwt.access-token-expiry=600000",
+        "jwt.refresh-token-expiry=600000",
+        "app.oauth2.redirect-uri=http://localhost:4000/auth/callback",
+        "app.cookie.secure=false",
+        "spring.ai.enabled.openai=false",
+        "spring.ai.enabled.gemini=false",
+        "spring.ai.enabled.groq=true",
+        "spring.ai.groq.api-key=pg-it-dummy",
+        "spring.ai.groq.chat.options.model=dummy",
+        "spring.ai.groq.chat.options.temperature=0",
+        "spring.ai.openai.api-key=pg-it-dummy",
+        "spring.ai.google.genai.api-key=pg-it-dummy",
+        "NAVER_CLIENT_ID=x", "NAVER_CLIENT_SECRET=x", "GOOGLE_CLIENT_ID=x", "GOOGLE_CLIENT_SECRET=x",
+        "KAKAO_CLIENT_ID=x", "KAKAO_CLIENT_SECRET=x",
+        "spring.security.oauth2.client.registration.naver.redirect-uri=http://localhost/pg-it/oauth2/code/naver",
+        "spring.security.oauth2.client.registration.google.redirect-uri=http://localhost/pg-it/oauth2/code/google",
+        "spring.security.oauth2.client.registration.kakao.redirect-uri=http://localhost/pg-it/oauth2/code/kakao",
+        "SPRING_PROFILES_ACTIVE=pgit", "SPRING_DATASOURCE_DRIVER_CLASS_NAME=org.postgresql.Driver",
+        "OPENAI_CHAT_MODEL=dummy", "OPENAI_CHAT_TEMPERATURE=0",
+        "GEMINI_CHAT_MODEL=dummy", "GEMINI_CHAT_TEMPERATURE=0",
+        "GROQ_CHAT_MODEL=dummy", "GROQ_CHAT_TEMPERATURE=0",
+        "JWT_ACCESS_TOKEN_EXPIRY=600000", "JWT_REFRESH_TOKEN_EXPIRY=600000",
+        "spring.ai.google.genai.chat.options.model=dummy",
+        "spring.ai.google.genai.chat.options.temperature=0",
+        "spring.ai.openai.chat.options.model=dummy",
+        "spring.ai.openai.chat.options.temperature=0",
+})
+class LinkOwnershipPgIntegrationTest {
+
+    static final String SECRET = "cGctaXQtb25seS10ZXN0LXNlY3JldC1rZXktMzItYnl0ZXMtbWluIQ==";
+    static PgItGuard.Target target;
+    static boolean schemaLoaded;
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry r) {
+        target = PgItGuard.prepare(PgItGuard.validate(System::getenv, "lnk"));
+        r.add("spring.datasource.url", target::schemaUrl);
+        r.add("spring.datasource.username", target::user);
+        r.add("spring.datasource.password", target::password);
+    }
+
+    @Autowired TestRestTemplate http;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired DataSource dataSource;
+    @Autowired JwtUtils jwtUtils;
+    @Autowired AuthService authService;
+    @Autowired ExtensionAuthCodeService codeService;
+    final ObjectMapper om = new ObjectMapper();
+
+    long a;
+    long b;
+    long folderA;
+    long folderB;
+
+    @BeforeEach
+    void reset() throws Exception {
+        if (!schemaLoaded) {
+            try (Connection c = dataSource.getConnection()) {
+                ScriptUtils.executeSqlScript(c, new ClassPathResource("db/init_postgres.sql"));
+            }
+            schemaLoaded = true;
+        }
+        PgItGuard.assertRunSchema(jdbc.queryForObject("select current_schema()", String.class), target);
+        jdbc.execute("TRUNCATE refresh_token, member_saved_link_tag, member_saved_link, member_tag, member_folder, link, member CASCADE");
+        a = member("a@l.test");
+        b = member("b@l.test");
+        folderA = folder(a, "A폴더");
+        folderB = folder(b, "B폴더");
+    }
+
+    // ---------- 도우미 ----------
+
+    long member(String email) {
+        return jdbc.queryForObject("INSERT INTO member(email) VALUES (?) RETURNING member_id", Long.class, email);
+    }
+
+    long folder(long owner, String name) {
+        return jdbc.queryForObject("INSERT INTO member_folder(owner_member_id, folder_name) VALUES (?,?) RETURNING member_folder_id",
+                Long.class, owner, name);
+    }
+
+    /** 예전 기준으로 이미 저장돼 있던 링크. */
+    long legacyLink(long creator, String canonical, String original, String domain) {
+        return jdbc.queryForObject("INSERT INTO link(canonical_url, original_url, domain, primary_category_id, created_by_member_id) "
+                + "VALUES (?,?,?,1,?) RETURNING link_id", Long.class, canonical, original, domain, creator);
+    }
+
+    long legacySave(long member, long folder, long link) {
+        return jdbc.queryForObject("INSERT INTO member_saved_link(link_id, member_folder_id, display_title, created_by_member_id) "
+                + "VALUES (?,?,'old',?) RETURNING member_saved_link_id", Long.class, link, folder, member);
+    }
+
+    ResponseEntity<String> call(Long member, HttpMethod method, String path, Object body) throws Exception {
+        HttpHeaders h = new HttpHeaders();
+        if (member != null) h.setBearerAuth(jwtUtils.generateAccessToken(member, "ROLE_USER"));
+        h.setContentType(MediaType.APPLICATION_JSON);
+        return http.exchange(URI.create(http.getRootUri() + path), method,
+                new HttpEntity<>(body == null ? null : om.writeValueAsString(body), h), String.class);
+    }
+
+    void expect(int status, Long member, HttpMethod method, String path, Object body) throws Exception {
+        ResponseEntity<String> res = call(member, method, path, body);
+        assertThat(res.getStatusCode().value()).as(method + " " + path + " " + res.getBody()).isEqualTo(status);
+    }
+
+    JsonNode data(Long member, HttpMethod method, String path, Object body) throws Exception {
+        ResponseEntity<String> res = call(member, method, path, body);
+        assertThat(res.getStatusCode().is2xxSuccessful()).as(method + " " + path + " " + res.getBody()).isTrue();
+        return om.readTree(res.getBody()).get("data");
+    }
+
+    JsonNode save(long member, long folder, String url) throws Exception {
+        return data(member, HttpMethod.POST, "/api/bookmarks", Map.of("displayTitle", "t", "url", url, "tags", "one",
+                "folderTarget", Map.of("type", "EXISTING", "memberFolderId", folder)));
+    }
+
+    long saveNew(long member, long folder, String url) throws Exception {
+        JsonNode saved = save(member, folder, url);
+        assertThat(saved.get("created").asBoolean()).as(url).isTrue();
+        return saved.get("bookmarkId").asLong();
+    }
+
+    String openedUrl(long member, long bookmarkId) throws Exception {
+        return data(member, HttpMethod.GET, "/api/bookmarks/" + bookmarkId, null).at("/link/originalUrl").asText();
+    }
+
+    Map<String, Object> edit(Long folder, String title) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("memberFolderId", folder);
+        m.put("displayTitle", title);
+        m.put("note", "changed");
+        m.put("tags", "two");
+        return m;
+    }
+
+    String row(long bookmarkId) {
+        return jdbc.queryForObject("SELECT concat_ws('|', s.display_title, s.note, s.member_folder_id, s.deleted_at IS NULL, "
+                + "(SELECT string_agg(t.tag_name, ',') FROM member_saved_link_tag st JOIN member_tag t USING (member_tag_id) "
+                + " WHERE st.member_saved_link_id = s.member_saved_link_id AND st.deleted_at IS NULL)) "
+                + "FROM member_saved_link s WHERE member_saved_link_id = ?", String.class, bookmarkId);
+    }
+
+    // ---------- 링크 수정·조회·삭제 ----------
+
+    @Test
+    void onlyOwnerCanEditBookmark() throws Exception {
+        long mine = saveNew(a, folderA, "https://l.test/a");
+        String before = row(mine);
+        for (String path : new String[]{"/api/bookmarks/" + mine, "/myPage/" + b + "/bookmark/" + mine}) {
+            for (Long folder : new Long[]{folderB, folderA, null}) {
+                expect(403, b, HttpMethod.PUT, path, edit(folder, "hacked"));
+            }
+            assertThat(row(mine)).isEqualTo(before);
+        }
+        expect(403, b, HttpMethod.PUT, "/myPage/" + a + "/bookmark/" + mine, edit(folderB, "hacked"));
+        assertThat(row(mine)).isEqualTo(before);
+    }
+
+    @Test
+    void bookmarkMovesOnlyToOwnActiveFolder() throws Exception {
+        long own = saveNew(b, folderB, "https://l.test/b");
+        String before = row(own);
+        long deleted = folder(b, "삭제됨");
+        jdbc.update("UPDATE member_folder SET deleted_at = now() WHERE member_folder_id = ?", deleted);
+        for (String path : new String[]{"/api/bookmarks/" + own, "/myPage/" + b + "/bookmark/" + own}) {
+            expect(403, b, HttpMethod.PUT, path, edit(folderA, "x"));
+            expect(404, b, HttpMethod.PUT, path, edit(deleted, "x"));
+            assertThat(row(own)).isEqualTo(before);
+        }
+        long second = folder(b, "둘째");
+        expect(200, b, HttpMethod.PUT, "/api/bookmarks/" + own, edit(second, "moved"));
+        assertThat(row(own)).isEqualTo("moved|changed|" + second + "|t|two");
+        expect(200, b, HttpMethod.PUT, "/myPage/" + b + "/bookmark/" + own, edit(null, "kept"));
+        assertThat(row(own)).isEqualTo("kept|changed|" + second + "|t|two");
+    }
+
+    @Test
+    void missingOrForeignBookmarkIsNot500() throws Exception {
+        long mine = saveNew(a, folderA, "https://l.test/a");
+        String path = "/api/bookmarks/" + mine;
+        expect(403, b, HttpMethod.GET, path, null);
+        expect(403, b, HttpMethod.DELETE, path, null);
+        expect(403, b, HttpMethod.PATCH, path + "/read", null);
+        expect(200, a, HttpMethod.DELETE, path, null);
+        for (String gone : new String[]{path, "/api/bookmarks/999999999"}) {
+            for (long who : new long[]{a, b}) {
+                expect(404, who, HttpMethod.GET, gone, null);
+                expect(404, who, HttpMethod.DELETE, gone, null);
+                expect(404, who, HttpMethod.PATCH, gone + "/read", null);
+                expect(404, who, HttpMethod.PUT, gone, edit(null, "x"));
+            }
+        }
+    }
+
+    // ---------- 링크 주소 ----------
+
+    @Test
+    void differentAddressesAreSavedSeparately() throws Exception {
+        String[] urls = {"https://l.test/p", "https://l.test/p?id=1", "https://l.test/p?id=2", "https://l.test:8443/p",
+                "https://l.test/p#one", "https://l.test/p#two"};
+        for (String url : urls) {
+            assertThat(openedUrl(a, saveNew(a, folderA, url))).isEqualTo(url);
+        }
+        for (String url : urls) {
+            assertThat(save(a, folderA, url).get("created").asBoolean()).as(url).isFalse();
+            assertThat(call(a, HttpMethod.GET, "/api/bookmarks/check?url=" + java.net.URLEncoder.encode(url, "UTF-8"), null).getBody()).isEqualTo("true");
+        }
+        assertThat(save(a, folderA, "https://l.test/p?utm_source=x&fbclid=1&gclid=2").get("created").asBoolean()).isFalse();
+        assertThat(call(a, HttpMethod.GET, "/api/bookmarks/check?url=https://l.test/p?id=3", null).getBody()).isEqualTo("false");
+    }
+
+    @Test
+    void longAddressIsSavedWhole() throws Exception {
+        StringBuilder random = new StringBuilder();
+        new java.util.Random(1).ints(4000, 0, 36).forEach(i -> random.append(Character.forDigit(i, 36)));
+        String url = "https://l.test/p?q=" + random;
+        url = url.substring(0, 2000);
+        assertThat(openedUrl(a, saveNew(a, folderA, url))).isEqualTo(url);
+        String longHost = "https://" + random.substring(0, 300) + "/p";
+        assertThat(openedUrl(a, saveNew(a, folderA, longHost))).isEqualTo(longHost);
+    }
+
+    @Test
+    void ownLegacyLinkIsReusedAndOthersAreSeparated() throws Exception {
+        long link = legacyLink(a, "https://l.test/p", "https://l.test/p?id=1", "l.test");
+        long old = legacySave(a, folderA, link);
+
+        // 다른 회원이 새 기준으로 먼저 저장해도, 본인의 예전 링크를 다시 저장하면 새로 생기지 않는다
+        saveNew(b, folderB, "https://l.test/p?id=1");
+        JsonNode again = save(a, folderA, "https://l.test/p?id=1");
+        assertThat(again.get("created").asBoolean()).isFalse();
+        assertThat(again.get("bookmarkId").asLong()).isEqualTo(old);
+
+        assertThat(openedUrl(a, saveNew(a, folderA, "https://l.test/p?id=2"))).isEqualTo("https://l.test/p?id=2");
+        // 예전 링크가 차지한 쿼리 없는 주소도 저장한 그대로 열린다
+        assertThat(openedUrl(a, saveNew(a, folderA, "https://l.test/p"))).isEqualTo("https://l.test/p");
+        assertThat(save(a, folderA, "https://l.test/p").get("created").asBoolean()).isFalse();
+        assertThat(openedUrl(b, saveNew(b, folderB, "https://l.test/p"))).isEqualTo("https://l.test/p");
+        assertThat(openedUrl(a, old)).isEqualTo("https://l.test/p?id=1");
+    }
+
+    @Test
+    void originalAddressIsReturnedOnlyToItsCreator() throws Exception {
+        assertSeparate("https://l.test/p?token=aaa", "https://l.test/p?token=bbb", "https://l.test/p?token=bbb");
+        reset();
+        assertSeparate("https://l.test/p?id=1&utm_source=aaa", "https://l.test/p?id=1&utm_source=bbb", "https://l.test/p?id=1");
+        reset();
+        // 예전 기준으로 이미 함께 쓰고 있는 링크 (domain 에 주소 전체가 들어간 경우 포함)
+        long shared = legacyLink(a, "https://l.test/p", "https://l.test/p?token=aaa", "https://l.test/p?token=aaa");
+        long mine = legacySave(a, folderA, shared);
+        long theirs = legacySave(b, folderB, shared);
+        assertThat(openedUrl(a, mine)).isEqualTo("https://l.test/p?token=aaa");
+        assertHidden(b, theirs, "https://l.test/p", "aaa");
+    }
+
+    private void assertSeparate(String urlA, String urlB, String seenByB) throws Exception {
+        long ofA = saveNew(a, folderA, urlA);
+        long ofB = saveNew(b, folderB, urlB);
+        assertThat(openedUrl(a, ofA)).isEqualTo(urlA);
+        assertHidden(b, ofB, seenByB, "aaa");
+    }
+
+    /** 목록, 단건, 읽음 처리, 옛 경로, 달력 어디에도 다른 회원의 값이 없다. */
+    private void assertHidden(long member, long bookmarkId, String expectedUrl, String secret) throws Exception {
+        assertThat(openedUrl(member, bookmarkId)).isEqualTo(expectedUrl);
+        String today = LocalDate.now(ZoneId.of("Asia/Seoul")).toString();
+        Map<String, HttpMethod> paths = new java.util.LinkedHashMap<>();
+        paths.put("/api/bookmarks", HttpMethod.GET);
+        paths.put("/api/bookmarks/" + bookmarkId, HttpMethod.GET);
+        paths.put("/api/bookmarks/" + bookmarkId + "/read", HttpMethod.PATCH);
+        paths.put("/myPage/" + member + "/bookmarks", HttpMethod.GET);
+        paths.put("/myPage/" + member + "/bookmark/" + bookmarkId, HttpMethod.GET);
+        paths.put("/api/dashboard/calendar/summary?from=" + today + "&to=" + today, HttpMethod.GET);
+        paths.put("/api/dashboard/calendar/days/" + today + "/links", HttpMethod.GET);
+        for (Map.Entry<String, HttpMethod> p : paths.entrySet()) {
+            ResponseEntity<String> res = call(member, p.getValue(), p.getKey(), null);
+            assertThat(res.getStatusCode().value()).as(p.getKey() + res.getBody()).isEqualTo(200);
+            assertThat(res.getBody()).as(p.getKey()).contains("l.test").doesNotContain(secret);
+        }
+    }
+
+    // ---------- 태그 ----------
+
+    @Test
+    void tagsAreAccessibleOnlyToOwner() throws Exception {
+        long tag = data(a, HttpMethod.POST, "/api/tags", Map.of("ownerMemberId", a, "tagName", "mine")).asLong();
+        expect(403, b, HttpMethod.GET, "/api/tags/owners/" + a, null);
+        expect(403, b, HttpMethod.GET, "/api/tags/" + tag, null);
+        expect(403, b, HttpMethod.POST, "/api/tags", Map.of("ownerMemberId", a, "tagName", "x"));
+        expect(403, b, HttpMethod.PUT, "/api/tags/" + tag, Map.of("tagName", "x"));
+        expect(403, b, HttpMethod.DELETE, "/api/tags/" + tag, null);
+        assertThat(jdbc.queryForList("SELECT owner_member_id || ':' || tag_name FROM member_tag", String.class)).containsExactly(a + ":mine");
+
+        assertThat(data(a, HttpMethod.GET, "/api/tags/owners/" + a, null)).hasSize(1);
+        assertThat(data(a, HttpMethod.GET, "/api/tags/" + tag, null).get("tagName").asText()).isEqualTo("mine");
+        expect(200, a, HttpMethod.PUT, "/api/tags/" + tag, Map.of("tagName", "renamed"));
+        assertThat(jdbc.queryForObject("SELECT tag_name FROM member_tag", String.class)).isEqualTo("renamed");
+        expect(200, a, HttpMethod.DELETE, "/api/tags/" + tag, null);
+        expect(404, a, HttpMethod.GET, "/api/tags/" + tag, null);
+        expect(200, a, HttpMethod.DELETE, "/api/tags/" + tag, null);
+    }
+
+    // ---------- 서버가 접속하는 주소 ----------
+
+    @Test
+    void analysisRejectsInternalAddress() throws Exception {
+        for (String url : new String[]{"http://127.0.0.1/", "http://localhost/", "http://10.0.0.1/", "http://169.254.169.254/", "http://[::1]/"}) {
+            ResponseEntity<String> res = call(a, HttpMethod.POST, "/api/link-analysis/analyze", Map.of("url", url));
+            assertThat(res.getStatusCode().value()).as(url).isEqualTo(400);
+            assertThat(res.getBody()).contains("LA005");
+        }
+    }
+
+    // ---------- 로그인 ----------
+
+    @Test
+    void blockedMemberCannotLoginOrRefreshUntilRestored() throws Exception {
+        String web = authService.issueRefreshToken(a);
+        String extension = authService.issueTokenPairWithoutRevoking(a).getRefreshToken();
+        jdbc.update("UPDATE member SET status = 'blocked' WHERE member_id = ?", a);
+
+        assertBlocked(webRefresh(web));
+        assertBlocked(call(null, HttpMethod.POST, "/api/auth/extension/refresh", Map.of("refreshToken", extension)));
+        assertBlocked(call(null, HttpMethod.POST, "/api/auth/extension/exchange", Map.of("code", codeService.issueCode(a))));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> authService.issueRefreshToken(a)).hasMessageContaining("제한된");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_token WHERE member_id = ?", Long.class, a)).isEqualTo(2);
+
+        jdbc.update("UPDATE member SET status = 'active' WHERE member_id = ?", a);
+        assertThat(webRefresh(web).getStatusCode().value()).isEqualTo(200);
+        expect(200, null, HttpMethod.POST, "/api/auth/extension/refresh", Map.of("refreshToken", extension));
+        expect(200, null, HttpMethod.POST, "/api/auth/extension/exchange", Map.of("code", codeService.issueCode(a)));
+    }
+
+    private void assertBlocked(ResponseEntity<String> res) {
+        assertThat(res.getStatusCode().value()).as(res.getBody()).isEqualTo(403);
+        assertThat(res.getBody()).contains("A008");
+    }
+
+    private ResponseEntity<String> webRefresh(String token) {
+        HttpHeaders h = new HttpHeaders();
+        h.add(HttpHeaders.COOKIE, "refreshToken=" + token);
+        return http.exchange(URI.create(http.getRootUri() + "/api/auth/refresh"), HttpMethod.POST, new HttpEntity<>(h), String.class);
+    }
+}
