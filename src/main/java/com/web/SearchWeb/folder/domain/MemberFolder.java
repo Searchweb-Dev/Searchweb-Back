@@ -52,7 +52,8 @@ public class MemberFolder extends BaseEntity {
     public void setPinned(boolean pinned) { this.pinned = pinned; }
 
     @Formula("(SELECT COUNT(*) FROM member_saved_link msl WHERE msl.member_folder_id = member_folder_id AND msl.deleted_at IS NULL)")
-    private Integer bookmarkCount;
+    @Builder.Default
+    private Integer bookmarkCount = 0; // 방금 만든 폴더에는 링크가 없다
 
     public boolean isUnorganized() {
         return FolderType.UNORGANIZED.equals(this.folderType);
