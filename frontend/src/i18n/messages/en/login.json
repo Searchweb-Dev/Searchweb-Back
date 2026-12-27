@@ -11,5 +11,12 @@
     "sync": "Auto sync",
     "search": "Fast search"
   },
-  "terms": "By logging in, you agree to ReLink’s <br></br><terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>."
+  "terms": "By logging in, you agree to ReLink’s <br></br><terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>.",
+  "error": {
+    "login_failed": "We couldn't log you in. Please try again.",
+    "request_expired": "Your login request expired. Please log in again.",
+    "email_in_use": "This email is already registered with another login method. Please use the one you signed up with.",
+    "server_error": "We couldn't log you in because of a temporary server problem. Please try again in a moment.",
+    "network_error": "We couldn't reach the server. Check your connection and try again."
+  }
 }

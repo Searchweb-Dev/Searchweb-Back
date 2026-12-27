@@ -24,5 +24,6 @@
     "manageTitle": "유연한 링크 관리",
     "manageDescription": "폴더와 태그, 필터와 정렬을 조합하고 제목·설명을 편집해 나만의 방식으로 링크를 관리하세요."
   },
-  "scrollTop": "맨 위로 가기"
+  "scrollTop": "맨 위로 가기",
+  "goToMyLinks": "내 링크로 가기"
 }

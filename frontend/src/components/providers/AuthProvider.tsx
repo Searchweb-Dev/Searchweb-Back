@@ -18,7 +18,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const initialize = useAuthStore((s) => s.initialize);
   const isInitializing = useAuthStore((s) => s.isInitializing);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
-  const authError = useAuthStore((s) => s.authError);
   const router = useRouter();
   const pathname = usePathname();
   const { isLocaleReady } = useLocaleControl();
@@ -32,17 +31,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [initialize]);
 
   // 초기화 완료 후 미인증 + 보호 라우트 접근 시 로그인 페이지로 이동
+  // - 서버 장애로 확인하지 못했으면 로그인 화면이 authStore의 authError로 이유를 안내한다
   // - 메시지 준비를 기다리지 않고 결정된 목표 언어의 로그인 주소로 바로 이동
   useEffect(() => {
     if (isInitializing) return;
 
     if (!isAuthenticated && !isCurrentPathPublic) {
-      if (authError) {
-        sessionStorage.setItem('authError', authError);
-      }
       router.replace(loginPath(getTargetLocale()));
     }
-  }, [isInitializing, isAuthenticated, pathname, authError, router, isCurrentPathPublic]);
+  }, [isInitializing, isAuthenticated, pathname, router, isCurrentPathPublic]);
 
   // 2. 초기화 중, 언어 메시지 준비 중, 미인증 사용자가 보호된 경로에 있는 동안은 스피너만 표시 (콘텐츠·문구 노출 방지)
   if (isInitializing || !isLocaleReady || (!isAuthenticated && !isCurrentPathPublic)) {

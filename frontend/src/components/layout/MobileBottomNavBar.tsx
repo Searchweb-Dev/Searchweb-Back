@@ -28,6 +28,9 @@ export function MobileBottomNavBar() {
   useEffect(() => {
     let timer: NodeJS.Timeout;
 
+    // 로그인 전에는 붙여넣을 곳이 없으므로 클립보드를 읽지 않는다(브라우저 권한 요청 방지)
+    if (!mounted || !isAuthenticated) return;
+
     const checkClipboard = async () => {
       if (saveLinkDialogOpen) {
         setClipboardUrl(null);
@@ -51,15 +54,13 @@ export function MobileBottomNavBar() {
       timer = setTimeout(checkClipboard, 250);
     };
 
-    if (mounted) {
-      checkClipboard();
-      window.addEventListener('focus', handleFocus);
-    }
+    checkClipboard();
+    window.addEventListener('focus', handleFocus);
     return () => {
       clearTimeout(timer);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [saveLinkDialogOpen, mounted]);
+  }, [saveLinkDialogOpen, mounted, isAuthenticated]);
 
   useEffect(() => {
     let fadeInTimer: NodeJS.Timeout;
@@ -144,7 +145,7 @@ export function MobileBottomNavBar() {
 
       {/* Center: Save Link primary action */}
       <div className="flex-1 relative flex flex-col items-center justify-center">
-        {shouldRenderTooltip && clipboardUrl && (
+        {isAuthenticated && shouldRenderTooltip && clipboardUrl && (
           <button
             type="button"
             onClick={handleSaveLink}

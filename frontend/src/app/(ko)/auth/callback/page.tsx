@@ -36,6 +36,12 @@ function readAuthAnalyticsParams(): { event: AuthAnalyticsEvent | null; method: 
   };
 }
 
+/** 로그인 직후인데 로그인되지 않았으면 로그인 화면에 실패로 안내한다. 주소를 직접 연 경우는 안내하지 않는다. */
+function loginFailureQuery(): string {
+  const searchParams = new URLSearchParams(window.location.search);
+  return searchParams.has('error') || searchParams.has('auth_event') ? '?error=login_failed' : '';
+}
+
 /**
  * OAuth 콜백 페이지로, 인증 후 백엔드에서 리다이렉트.
  * 인증 상태를 복원하고, 추천되는 GA4 인증 이벤트를 1회 전송한 후, 인증된 영역으로 사용자를 리다이렉트.
@@ -80,7 +86,7 @@ export default function AuthCallbackPage() {
       analyticsTracked.current = true;
     }
 
-    router.replace(isAuthenticated ? '/my-links' : loginPath(getTargetLocale()));
+    router.replace(isAuthenticated ? '/my-links' : loginPath(getTargetLocale()) + loginFailureQuery());
   }, [isInitializing, isAuthenticated, router]);
 
   // 언어가 정해진 뒤에만 보이는 문구(AuthProvider가 언어 준비 전 차단) → 결정 언어로 표시

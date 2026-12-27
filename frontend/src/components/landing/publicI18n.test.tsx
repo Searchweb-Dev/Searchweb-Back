@@ -29,6 +29,7 @@ let mockPathname = '/';
 jest.mock('next/navigation', () => ({
   usePathname: () => mockPathname,
   useRouter: () => ({ push: mockPush, replace: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
 const GOOGLE_URL = expect.stringContaining('/oauth2/authorization/google');
@@ -343,8 +344,8 @@ describe('진입 저장 지점 8곳 (D-07, AC-01d)', () => {
     setPath('/en');
     useAuthStore.setState({ isAuthenticated: true });
     const first = renderWithIntl(<LandingPageClient />, { locale: 'en' });
-    expect(screen.getByText('Get started with Google').closest('a')).toHaveAttribute('href', '/my-links');
-    fireEvent.click(screen.getByText('Get started with Google'));
+    expect(screen.getByText('Go to My Links').closest('a')).toHaveAttribute('href', '/my-links');
+    fireEvent.click(screen.getByText('Go to My Links'));
     expect(mockPush).toHaveBeenCalledWith('/my-links');
     expect(stored()).toBe('en');
     first.unmount();

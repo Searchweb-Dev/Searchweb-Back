@@ -1,6 +1,6 @@
 /**
  * 2.3절 전체 화면 S3 렌더 검사 — 앞 단위 시험이 다루지 않은 화면·상태 (단위 ⑤ 끝, 설계 4.3절·11.1절)
- * - 인증 복구 로딩·인증 복구 서버 오류(5xx)·네트워크 오류 → 스피너만, 저장되는 한국어 authError는 어디에도 표시되지 않음
+ * - 인증 복구 로딩 → 스피너만. 서버 오류(5xx)·네트워크 오류 → 로그인 화면이 그 언어로 이유를 안내
  * - 폴더 이름 변경·삭제 모달, 저장 모달의 태그 선택·추가 상태
  * 다른 화면은 publicI18n·layoutI18n·myLinksI18n·unsortedI18n·dashboardI18n·CreateFolderDialog.i18n·apiErrors 시험이 맡는다.
  */
@@ -31,7 +31,6 @@ jest.mock('@/lib/analytics', () => ({ ANALYTICS_EVENTS: {}, trackEvent: jest.fn(
 jest.mock('@/lib/api/fetchClient', () => ({ ...jest.requireActual('@/lib/api/fetchClient'), fetchClient: jest.fn() }));
 
 const api = fetchClient as jest.Mock;
-const HANGUL = /[\uAC00-\uD7A3]/;
 const realInitialize = useAuthStore.getState().initialize;
 const folder = (id: number, name: string): FolderResponse => ({
   memberFolderId: id, ownerMemberId: 1, parentFolderId: null, folderName: name, description: null,
@@ -62,17 +61,15 @@ describe('인증 복구 (명세 2.3절 "인증 복구·전역 로딩")', () => {
   });
 
   test.each([
-    ['서버 5xx', async () => ({ ok: false, status: 503, json: async () => ({}) })],
-    ['네트워크 끊김', async () => { throw new TypeError('Failed to fetch'); }],
-  ])('%s: 한국어 authError가 저장되지만 화면(보호 화면·영어 로그인 화면)에 나오지 않음', async (_name, impl) => {
+    ['서버 5xx', async () => ({ ok: false, status: 503, json: async () => ({}) }), /temporary server problem/],
+    ['네트워크 끊김', async () => { throw new TypeError('Failed to fetch'); }, /Check your connection/],
+  ])('%s: 보호 화면에는 문구가 없고 영어 로그인 화면은 이유를 영어로 안내', async (_name, impl, reason) => {
     global.fetch = jest.fn(impl) as never;
     setStoredLocale('en');
     window.history.pushState({}, '', '/my-links');
     useAuthStore.setState({ isInitializing: true, isAuthenticated: false, accessToken: null, authError: null, initialize: realInitialize });
     const { container } = renderWithIntl(<AuthProvider><p>secret</p></AuthProvider>, { locale: 'en' });
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/en/login'));
-    // 기존 동작: 한국어 사유를 세션 저장소에 남기지만 읽어 표시하는 곳이 없다(저장소 검색 — getItem 0곳)
-    expect(window.sessionStorage.getItem('authError')).toMatch(HANGUL);
     expect(container.textContent).toBe('');
     expectNoHangul(container);
 
@@ -80,6 +77,7 @@ describe('인증 복구 (명세 2.3절 "인증 복구·전역 로딩")', () => {
     window.history.pushState({}, '', '/en/login');
     const login = renderWithIntl(<EnLoginPage />, { locale: 'en' });
     expectNoHangul(login.container, { allow: ['한국어'] });
+    expect(screen.getAllByRole('alert')[0]).toHaveTextContent(reason);
   });
 });
 
