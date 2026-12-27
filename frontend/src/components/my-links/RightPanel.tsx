@@ -313,7 +313,7 @@ function LinkItem({
           ) : null
         )}
       </div>
-      <div className="relative z-10 ml-3 flex-1 flex flex-col min-w-0">
+      <div className={`relative ${isFolderDropdownOpen ? 'z-20' : 'z-10'} ml-3 flex-1 flex flex-col min-w-0`}>
         <div className="flex items-center w-full">
           {/* Title Area | 제목 영역 (호버 시 전체 제목 및 URL 표시) */}
           <div className="flex-1 flex items-center min-w-0 h-[30px]">
