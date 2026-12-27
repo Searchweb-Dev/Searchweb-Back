@@ -35,7 +35,7 @@ const styles = {
   tagChip: "text-[11px] px-2.5 py-1 rounded-full transition-all cursor-pointer select-none border border-transparent font-medium flex items-center justify-center min-h-[26px] bg-white dark:bg-slate-800 shadow-sm",
   tagChipSelected: "bg-violet-50 dark:bg-purple-900/40 text-violet-700 dark:text-purple-300 border-violet-200 dark:border-purple-700 shadow-sm font-semibold",
   tagChipExisting: "text-[#1e293b] dark:text-gray-300 border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-slate-700 hover:border-slate-300 dark:hover:border-white/20",
-  tagAddTrigger: "text-[11px] px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-dashed border-slate-300 dark:border-white/15 text-slate-500 dark:text-gray-400 hover:border-violet-500 dark:hover:border-purple-400 hover:text-violet-600 dark:hover:text-purple-400 transition-all cursor-pointer flex items-center gap-1 min-h-[26px] w-fit relative z-30 shadow-sm",
+  tagAddTrigger: "text-[11px] px-2.5 py-1 rounded-full bg-white dark:bg-slate-800 border border-dashed border-slate-300 dark:border-white/15 text-slate-500 dark:text-gray-400 hover:border-violet-500 dark:hover:border-purple-400 hover:text-violet-600 dark:hover:text-purple-400 transition-all cursor-pointer flex items-center gap-1 min-h-[26px] w-fit shadow-sm",
   folderTile: "relative flex flex-col items-center justify-center p-3 max-tablet-lg:p-2.5 rounded-xl border border-[#e2e8f0] dark:border-white/10 bg-white dark:bg-slate-800/60 backdrop-blur-sm cursor-pointer transition-all hover:border-violet-300 dark:hover:border-purple-500/50 hover:bg-slate-50/50 dark:hover:bg-slate-700 text-center gap-1.5 max-tablet-lg:gap-1 shadow-sm",
   folderTileActive: "border-violet-500 dark:border-purple-500 ring-1 ring-violet-500 dark:ring-purple-500 bg-white dark:bg-slate-800 text-violet-900 dark:text-purple-300 shadow-[0_0_15px_rgba(124,58,237,0.15)]",
   matchBadge: `absolute -top-2 -right-1.5 ${theme.premiumGradient} text-white text-[9px] font-bold px-1.5 py-[1px] rounded-full shadow-md z-10`,
@@ -147,6 +147,8 @@ export function SaveLinkDialog() {
   const [pinnedFolderId, setPinnedFolderId] = useState<number | null>(null);     // 외부에서 끌어온 폴더 (타일 1번 자리에 고정)
   const [pendingNewFolderName, setPendingNewFolderName] = useState<string | null>(null); // AI 추천 새 폴더 (저장 시 생성)
   const [aiSuggestedFolder, setAiSuggestedFolder] = useState<{ id: number | null; name: string | null }>(NO_SUGGESTED_FOLDER);
+  const aiNoteRef = useRef<string | null>(null); // AI가 마지막으로 채운 메모 (고치지 않았으면 다시 분석할 때 바꿔 넣음)
+  const aiPickedFolderIdRef = useRef<number | null>(null); // 사용자가 아니라 AI 추천이 고른 폴더
   const titleEditedRef = useRef(false); // 사용자가 제목을 직접 고쳤는지 (고친 뒤에는 자동 제목으로 덮지 않음)
 
   // --- 요청 상태 (지금 창과 주소에 맞는 요청만 반영) ---
@@ -234,11 +236,13 @@ export function SaveLinkDialog() {
     return null;
   })();
 
-  // 비동기 콜백에서 읽을 최신 태그 선택값
-  const latestTagsRef = useRef({ tags: selectedTags, aiTags: aiSuggestedTags });
-  useEffect(() => {
-    latestTagsRef.current = { tags: selectedTags, aiTags: aiSuggestedTags };
-  }, [selectedTags, aiSuggestedTags]);
+  // 비동기 콜백에서 읽을 최신 입력값
+  const latest = {
+    tags: selectedTags, aiTags: aiSuggestedTags, tagInput, newTagInputValue, note,
+    selectedFolderId,
+  };
+  const latestRef = useRef(latest);
+  useEffect(() => { latestRef.current = latest; });
 
   // --- 팝업이 열고 닫힐 때마다 모든 입력 상태 초기화 ---
   useEffect(() => {
@@ -271,6 +275,8 @@ export function SaveLinkDialog() {
       setUrl('');
       setDisplayTitle('');
       setNote('');
+      aiNoteRef.current = null;
+      aiPickedFolderIdRef.current = null;
       setSelectedFolderId(null);
       setPinnedFolderId(null);
       setSelectedTags([]);
@@ -355,14 +361,16 @@ export function SaveLinkDialog() {
       setDisplayTitle(truncateTitle(result.title));
     }
 
-    // 설명 → note 필드에 무조건 매핑 (AI 분석 시 최신 요약으로 덮어씀)
-    if (result.description) {
+    // 설명 → 메모가 비어 있거나 이전 AI 내용 그대로일 때만 채움 (직접 쓴 메모는 덮지 않음)
+    const currentNote = latestRef.current.note;
+    if (result.description && (!currentNote.trim() || currentNote === aiNoteRef.current)) {
       setNote(result.description);
+      aiNoteRef.current = result.description;
     }
 
     // 태그: 이전 AI 추천 태그를 제거하고 새 추천 적용 (재분석 시 이전 상태 초기화)
     // 분석을 기다리는 동안 고른 태그도 남도록 최신 선택값을 읽는다
-    const { tags: currentTags, aiTags: prevAiTags } = latestTagsRef.current;
+    const { tags: currentTags, aiTags: prevAiTags } = latestRef.current;
     const baseTags = currentTags.filter(tag => !prevAiTags.has(tag)); // 수동 선택 태그만 남김
     const aiTagNames = new Set<string>();
 
@@ -384,18 +392,23 @@ export function SaveLinkDialog() {
     setAiSuggestedTags(aiTagNames);
 
     // 폴더: 이전 AI 추천 상태 초기화 후 새 추천 적용
-    setPinnedFolderId(null);
     setPendingNewFolderName(null);
     setAiSuggestedFolder(NO_SUGGESTED_FOLDER);
 
+    const pickAiFolder = (folderId: number) => {
+      // 사용자가 이미 고른 폴더를 추천했으면 사용자가 고른 것으로 둔다
+      if (latestRef.current.selectedFolderId !== folderId) aiPickedFolderIdRef.current = folderId;
+      setSelectedFolderId(folderId);
+      setAiSuggestedFolder({ id: folderId, name: null });
+      const top3 = (folders ?? []).slice(0, 3).map(f => f.memberFolderId);
+      if (!top3.includes(folderId)) setPinnedFolderId(folderId);
+    };
+
     if (result.suggestedFolder) {
+      setPinnedFolderId(null);
       if (result.suggestedFolder.isExisting && result.suggestedFolder.memberFolderId) {
         // 1. 기존 폴더 → 바로 선택
-        const aiId = result.suggestedFolder.memberFolderId;
-        setSelectedFolderId(aiId);
-        setAiSuggestedFolder({ id: aiId, name: null });
-        const top3 = (folders ?? []).slice(0, 3).map(f => f.memberFolderId);
-        if (!top3.includes(aiId)) setPinnedFolderId(aiId);
+        pickAiFolder(result.suggestedFolder.memberFolderId);
       } else if (!result.suggestedFolder.isExisting && result.suggestedFolder.folderName) {
         // 2. AI가 새 폴더라고 했지만, 기존 폴더에 같은 이름이 있는지 확인
         const existingMatch = (folders ?? []).find(
@@ -403,10 +416,7 @@ export function SaveLinkDialog() {
         );
         if (existingMatch) {
           // 3. 같은 이름의 기존 폴더가 있으면 그 폴더를 선택
-          setSelectedFolderId(existingMatch.memberFolderId);
-          setAiSuggestedFolder({ id: existingMatch.memberFolderId, name: null });
-          const top3 = (folders ?? []).slice(0, 3).map(f => f.memberFolderId);
-          if (!top3.includes(existingMatch.memberFolderId)) setPinnedFolderId(existingMatch.memberFolderId);
+          pickAiFolder(existingMatch.memberFolderId);
         } else {
           // 진짜 새 폴더 → 저장 시점까지 생성 보류, UI에만 표시
           setPendingNewFolderName(result.suggestedFolder.folderName);
@@ -414,9 +424,10 @@ export function SaveLinkDialog() {
           setSelectedFolderId(null);
         }
       }
-    } else {
-      // AI 폴더 추천 없음 → 선택 상태 초기화
+    } else if (latestRef.current.selectedFolderId === aiPickedFolderIdRef.current) {
+      // AI 폴더 추천 없음 → 이전 추천으로 골라진 폴더만 해제하고, 직접 고른 폴더는 그대로 둔다
       setSelectedFolderId(null);
+      setPinnedFolderId(null);
     }
   };
 
@@ -518,9 +529,10 @@ export function SaveLinkDialog() {
     return true;
   };
 
-  /** [핸들러] 태그 검색창에서 Enter */
+  /** [핸들러] 태그 검색창에서 Enter (기다리는 동안 새로 입력한 내용은 지우지 않음) */
   const handleTagSearchEnter = async () => {
-    if (await createAndSelectTags(tagInput)) {
+    const submitted = tagInput;
+    if (await createAndSelectTags(submitted) && latestRef.current.tagInput === submitted) {
       setTagInput('');
       setOpenTagPopover(false);
     }
@@ -528,7 +540,8 @@ export function SaveLinkDialog() {
 
   /** [핸들러] 새 태그 입력칸에서 Enter 또는 확인 버튼 */
   const handleNewTagSubmit = async () => {
-    if (await createAndSelectTags(newTagInputValue)) {
+    const submitted = newTagInputValue;
+    if (await createAndSelectTags(submitted) && latestRef.current.newTagInputValue === submitted) {
       setIsCreatingNewTag(false);
       setNewTagInputValue('');
     }
@@ -745,6 +758,7 @@ export function SaveLinkDialog() {
                             // 기존 폴더 클릭 → pending 해제, 기존 폴더 선택
                             setPendingNewFolderName(null);
                             setSelectedFolderId(isActive ? null : folder.memberFolderId);
+                            aiPickedFolderIdRef.current = null;
                           }
                         }}
                         className={`${styles.folderTile} ${isActive ? styles.folderTileActive : ''} group`}
@@ -804,6 +818,7 @@ export function SaveLinkDialog() {
                                 e.stopPropagation();
                                 const newId = isActive ? null : folder.memberFolderId;
                                 setSelectedFolderId(newId);
+                                aiPickedFolderIdRef.current = null;
                                 setPendingNewFolderName(null); 
                                 if (newId !== null) {
                                   const top3 = (folders ?? []).slice(0, 3).map(f => f.memberFolderId);

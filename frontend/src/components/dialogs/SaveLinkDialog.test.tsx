@@ -267,3 +267,88 @@ test('AI 추천 표시는 추천 폴더를 골랐을 때만 보이고, 창을 �
   act(() => useUIStore.getState().toggleSaveLinkDialog(true));
   expect(screen.queryByText('AI Recommended')).toBeNull();
 });
+
+describe('AI 분석과 직접 입력한 값', () => {
+  const analyze = async () => {
+    const before = calls('/api/link-analysis').length;
+    fireEvent.click(screen.getByText(before ? 'Regenerate AI Summary' : 'Request AI Analysis'));
+    await waitFor(() => expect(calls('/api/link-analysis')).toHaveLength(before + 1));
+    await act(async () => {});
+  };
+  const savedBody = async () => {
+    fireEvent.click(screen.getByText('Save Link', { selector: 'button', exact: true }));
+    await waitFor(() => expect(calls('/api/bookmarks', 'POST')).toHaveLength(1));
+    return body(calls('/api/bookmarks', 'POST')[0]);
+  };
+  const suggest = (memberFolderId: number) => ({ suggestedFolder: { memberFolderId, folderName: 'Work', isExisting: true } });
+
+  test('직접 쓴 메모는 덮지 않고, 분석을 기다리는 동안 쓴 메모도 남긴다', async () => {
+    const answer = deferred<unknown>();
+    handlers.ai = () => answer.promise;
+    await openDialog();
+    type(urlInput(), 'https://a.example');
+    fireEvent.click(screen.getByText('Request AI Analysis'));
+    type(noteInput(), 'my note');
+    await act(async () => { answer.resolve(analysis()); });
+    expect(titleInput()).toHaveValue('AI title');
+    expect(noteInput()).toHaveValue('my note');
+  });
+
+  test('빈 메모는 채우고, 고치지 않은 AI 메모만 다시 분석할 때 바꾼다', async () => {
+    let round = 0;
+    handlers.ai = () => analysis({ description: `AI note ${++round}` });
+    await openDialog();
+    type(urlInput(), 'https://a.example');
+    await analyze();
+    expect(noteInput()).toHaveValue('AI note 1');
+    await analyze();
+    expect(noteInput()).toHaveValue('AI note 2');
+    type(noteInput(), 'AI note 2 edited');
+    await analyze();
+    expect(noteInput()).toHaveValue('AI note 2 edited');
+  });
+
+  test('폴더 추천이 없으면 직접 고른 폴더에 저장한다', async () => {
+    handlers.ai = () => analysis();
+    await openDialog();
+    type(urlInput(), 'https://a.example');
+    fireEvent.click(screen.getAllByText('Work')[0].closest('button')!);
+    await analyze();
+    expect((await savedBody()).folderTarget).toEqual({ type: 'EXISTING', memberFolderId: 1 });
+  });
+
+  test('직접 고른 폴더를 AI가 추천했다가 다시 추천하지 않아도 그대로 둔다', async () => {
+    handlers.ai = () => analysis(suggest(1));
+    await openDialog();
+    type(urlInput(), 'https://a.example');
+    fireEvent.click(screen.getAllByText('Work')[0].closest('button')!);
+    await analyze();
+    handlers.ai = () => analysis();
+    await analyze();
+    expect((await savedBody()).folderTarget).toEqual({ type: 'EXISTING', memberFolderId: 1 });
+  });
+
+  test('AI가 골랐던 폴더는 다음 분석에서 추천하지 않으면 해제한다', async () => {
+    handlers.ai = () => analysis(suggest(1));
+    await openDialog();
+    type(urlInput(), 'https://a.example');
+    await analyze();
+    handlers.ai = () => analysis();
+    await analyze();
+    expect((await savedBody()).folderTarget).toEqual({ type: 'UNORGANIZED' });
+  });
+});
+
+test('태그를 만드는 동안 새로 입력한 내용은 지우지 않는다', async () => {
+  const created = deferred<unknown>();
+  handlers.createTag = () => created.promise;
+  await openDialog();
+  fireEvent.click(screen.getByText('Add tag...', { exact: false }));
+  const input = await screen.findByPlaceholderText('Search or create...');
+  type(input, 'first');
+  fireEvent.keyDown(input, { key: 'Enter' });
+  type(input, 'second');
+  await act(async () => { created.resolve(9); });
+  expect(input).toHaveValue('second');
+  expect(screen.getByText('first')).toBeInTheDocument();
+});
