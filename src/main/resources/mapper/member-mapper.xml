@@ -28,11 +28,18 @@
     </resultMap>
 
 
-    <!-- 소셜 회원가입 -->
+    <!-- 소셜 회원가입: 유일 제약 오류가 나면 트랜잭션 전체가 중단되어 원인을 조회할 수 없으므로 충돌 시 건너뛴다 -->
     <insert id="insertSocialMember" parameterType="com.web.SearchWeb.member.domain.Member" useGeneratedKeys="true" keyProperty="memberId" keyColumn="member_id">
         INSERT INTO member (login_id, password_hash, member_name, nick_name, role, email)
         VALUES (#{loginId}, #{passwordHash}, #{memberName}, #{nickName}, #{role}, #{email})
+        ON CONFLICT DO NOTHING
     </insert>
+
+
+    <!-- 이메일 사용 여부 -->
+    <select id="existsByEmail" parameterType="String" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM member WHERE email = #{email})
+    </select>
 
 
     <!-- 회원번호로 조회 -->

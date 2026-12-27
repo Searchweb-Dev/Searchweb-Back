@@ -123,6 +123,26 @@ class AccessRecordingPointsTest {
     }
 
     @Test
+    void memberBlockedWhileIssuingTokenAlsoGets403() throws Exception {
+        when(authService.issueRefreshToken(7L)).thenThrow(AuthException.of(AuthErrorCode.AUTH_MEMBER_BLOCKED));
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(requestWithRedirect(null), res, auth(7L));
+        assertThat(res.getStatus()).isEqualTo(403);
+        assertThat(res.getContentAsString()).contains("A008");
+        assertThat(res.getHeader("Set-Cookie")).isNull();
+        verifyNoInteractions(recorder);
+    }
+
+    @Test
+    void serverErrorWhileIssuingTokenGoesToLoginWithReason() throws Exception {
+        when(authService.issueRefreshToken(7L)).thenThrow(new IllegalStateException("db down"));
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(requestWithRedirect(null), res, auth(7L));
+        assertThat(res.getRedirectedUrl()).isEqualTo("http://localhost:4000/login?error=server_error");
+        verifyNoInteractions(recorder);
+    }
+
+    @Test
     void extensionExchangeSuccessRecordsOnce() {
         when(codeService.consumeCode("code-1")).thenReturn(7L);
         when(authService.issueTokenPairWithoutRevoking(7L))

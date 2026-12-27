@@ -24,8 +24,16 @@ public class MybatisMemberDao implements MemberDao {
      *  소셜 회원가입
      */
     @Override
-    public void insertSocialMember(Member member) {
-        mapper.insertSocialMember(member);
+    public int insertSocialMember(Member member) {
+        return mapper.insertSocialMember(member);
+    }
+
+    /**
+     *  이메일 사용 여부
+     */
+    @Override
+    public boolean existsByEmail(String email) {
+        return mapper.existsByEmail(email);
     }
 
     @Override

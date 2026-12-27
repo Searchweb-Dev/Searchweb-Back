@@ -62,8 +62,10 @@
         DELETE FROM refresh_token WHERE token_hash = #{tokenHash}
     </delete>
 
-    <delete id="deleteByMemberId">
-        DELETE FROM refresh_token WHERE member_id = #{memberId}
+    <delete id="deleteWebSessionsByMemberId">
+        DELETE FROM refresh_token
+        WHERE member_id = #{memberId}
+          AND NOT starts_with(session_id, #{extensionSessionPrefix})
     </delete>
 
     <delete id="deleteExpired">
