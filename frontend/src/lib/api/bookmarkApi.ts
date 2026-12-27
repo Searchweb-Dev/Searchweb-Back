@@ -21,6 +21,7 @@ async function fetchBookmarks(params: BookmarkSearchParams): Promise<BookmarkSea
   if (params.sort) searchParams.set('sort', params.sort);
   if (params.query) searchParams.set('query', params.query);
   if (params.categoryId != null) searchParams.set('categoryId', String(params.categoryId));
+  params.tags?.forEach((tag) => searchParams.append('tags', tag));
   if (params.unreadOnly === true) searchParams.set('unreadOnly', 'true');
   if (params.savedTodayOnly === true) searchParams.set('savedTodayOnly', 'true');
   if (params.limit != null) searchParams.set('limit', String(params.limit));
@@ -85,24 +86,22 @@ function updateReadStateInResponse(
   updatedBookmark: BookmarkResponse,
   removeFromUnreadQuery: boolean,
 ): BookmarkSearchResponse {
-  let changed = false;
-  let removed = false;
-  const bookmarks = data.bookmarks.flatMap((bookmark) => {
-    if (bookmark.bookmarkId !== updatedBookmark.bookmarkId) return [bookmark];
-    changed = true;
-    if (removeFromUnreadQuery) {
-      removed = true;
-      return [];
-    }
-    return [updatedBookmark];
-  });
-
-  if (!changed) return data;
+  if (!hasBookmark(data, updatedBookmark)) return data;
   return {
     ...data,
-    bookmarks,
-    totalCount: removed ? Math.max(data.totalCount - 1, 0) : data.totalCount,
+    bookmarks: data.bookmarks.flatMap((bookmark) => {
+      if (bookmark.bookmarkId !== updatedBookmark.bookmarkId) return [bookmark];
+      return removeFromUnreadQuery ? [] : [updatedBookmark];
+    }),
   };
+}
+
+function hasBookmark(data: BookmarkSearchResponse, target: BookmarkResponse): boolean {
+  return data.bookmarks.some((bookmark) => bookmark.bookmarkId === target.bookmarkId);
+}
+
+function withoutOneFromTotal(data: BookmarkSearchResponse): BookmarkSearchResponse {
+  return { ...data, totalCount: Math.max(data.totalCount - 1, 0) };
 }
 
 function isInfiniteBookmarkData(data: unknown): data is InfiniteData<BookmarkSearchResponse> {
@@ -119,13 +118,18 @@ function updateReadStateInCacheData(
   removeFromUnreadQuery: boolean,
 ): unknown {
   if (isInfiniteBookmarkData(data)) {
+    // 전체 개수는 페이지마다 들어 있으므로, 한 건이 빠지면 모든 페이지의 개수를 줄인다
+    const isRemoved = removeFromUnreadQuery && data.pages.some((page) => hasBookmark(page, updatedBookmark));
     return {
       ...data,
-      pages: data.pages.map((page) => updateReadStateInResponse(page, updatedBookmark, removeFromUnreadQuery)),
+      pages: data.pages
+        .map((page) => updateReadStateInResponse(page, updatedBookmark, removeFromUnreadQuery))
+        .map((page) => (isRemoved ? withoutOneFromTotal(page) : page)),
     };
   }
   if (isBookmarkSearchResponse(data)) {
-    return updateReadStateInResponse(data, updatedBookmark, removeFromUnreadQuery);
+    const updated = updateReadStateInResponse(data, updatedBookmark, removeFromUnreadQuery);
+    return removeFromUnreadQuery && hasBookmark(data, updatedBookmark) ? withoutOneFromTotal(updated) : updated;
   }
   return data;
 }
@@ -163,11 +167,9 @@ export function useInfiniteBookmarks(params: BookmarkSearchParams, options?: { e
     queryKey: ['bookmarks', 'infinite', params],
     queryFn: ({ pageParam = 0 }) => fetchBookmarks({ ...params, limit, offset: pageParam as number }),
     getNextPageParam: (lastPage, allPages) => {
-      const currentCount = allPages.length * limit;
-      if (currentCount < lastPage.totalCount) {
-        return currentCount;
-      }
-      return undefined;
+      // 읽은 링크가 목록에서 빠질 수 있어, 페이지 수가 아니라 지금 남아 있는 개수 다음부터 가져온다
+      const loadedCount = allPages.reduce((count, page) => count + page.bookmarks.length, 0);
+      return lastPage.bookmarks.length > 0 && loadedCount < lastPage.totalCount ? loadedCount : undefined;
     },
     initialPageParam: 0,
     enabled: options?.enabled,
@@ -201,6 +203,7 @@ export function useUpdateBookmark() {
     meta: HANDLES_OWN_ERROR,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
+      queryClient.invalidateQueries({ queryKey: ['folders'] });
       queryClient.invalidateQueries({ queryKey: ['tags'] });
       invalidateOwnCalendar(queryClient);
     },
@@ -217,6 +220,7 @@ export function useDeleteBookmark() {
     meta: HANDLES_OWN_ERROR,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
+      queryClient.invalidateQueries({ queryKey: ['folders'] });
       queryClient.invalidateQueries({ queryKey: ['tags'] });
       invalidateOwnCalendar(queryClient);
     },
@@ -238,9 +242,14 @@ export function useRecordBookmarkView() {
           updateReadStateInCacheData(oldData, updatedBookmark, removeFromUnreadQuery)
         );
       });
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] === 'bookmarks' && queryKeyHasUnreadOnly(query.queryKey),
-        refetchType: 'none',
+      // 읽기 전에 보낸 조회가 아직 오고 있으면 그 결과에는 방금 읽은 링크가 남아 있으므로 다시 조회한다
+      const unreadQueries = bookmarkQueries.filter((query) => queryKeyHasUnreadOnly(query.queryKey));
+      unreadQueries.forEach((query) => {
+        queryClient.invalidateQueries({
+          queryKey: query.queryKey,
+          exact: true,
+          refetchType: query.state.fetchStatus === 'fetching' ? 'active' : 'none',
+        });
       });
     },
   });

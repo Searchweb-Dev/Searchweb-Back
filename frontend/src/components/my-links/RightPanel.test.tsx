@@ -47,11 +47,17 @@ function startEdit(index = 0) {
   fireEvent.click(screen.getAllByText('Edit')[0]);
 }
 
+/** 목록 끝을 지켜보는 관찰자. 시험에서 scrollToEnd로 끝까지 내린다. */
+const watchers = new Set<() => void>();
+const scrollToEnd = () => act(async () => { [...watchers].forEach((reach) => reach()); });
+
 beforeAll(() => {
   (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class {
-    observe() {}
+    reach: () => void;
+    constructor(callback: (entries: { isIntersecting: boolean }[]) => void) { this.reach = () => callback([{ isIntersecting: true }]); }
+    observe() { watchers.add(this.reach); }
     unobserve() {}
-    disconnect() {}
+    disconnect() { watchers.delete(this.reach); }
   };
 });
 
@@ -366,7 +372,7 @@ describe('일괄 편집', () => {
     await waitFor(() => expect(toastText()).toContain('2개는 옮겼고 1개는 옮기지 못했습니다.'));
     expect(screen.getByText('selected').parentElement).toHaveTextContent('1 selected');
     expect(screen.queryByText('Move Links')).toBeNull();
-    expect(writes('PUT').every(({ body }) => body.memberFolderId === 2 && !('tags' in body))).toBe(true);
+    expect(writes('PUT').every(({ body }) => JSON.stringify(body) === '{"memberFolderId":2}')).toBe(true); // 제목과 메모는 보내지 않는다
 
     failWith = {};
     moveToReading();
@@ -383,4 +389,117 @@ describe('일괄 편집', () => {
     expect(screen.getByText('selected').parentElement).toHaveTextContent('1 selected');
     expect(alertSpy).not.toHaveBeenCalled();
   });
+});
+
+describe('목록 불러오기', () => {
+  let all: BookmarkResponse[];
+  let listFails: boolean;
+  const queries = () => api.mock.calls.filter(([path, init]) => path.startsWith('/api/bookmarks?') && !init?.method)
+    .map(([path]) => new URLSearchParams(path.split('?')[1]));
+  const titles = () => screen.queryAllByText(/^Docs \d+$/).map((el) => el.textContent);
+  const wait = () => act(async () => {});
+
+  /** 서버처럼 조건에 맞는 링크를 offset부터 limit개 돌려준다 */
+  beforeEach(() => {
+    all = Array.from({ length: 136 }, (_, i) => ({ ...bookmark(i + 1), tags: i === 124 ? ['rare'] : [] }));
+    listFails = false;
+    const respond = api.getMockImplementation()!;
+    api.mockImplementation(async (path: string, init?: { method?: string }) => {
+      const read = path.match(/bookmarks\/(\d+)\/read$/);
+      if (read) {
+        const target = all.find((b) => b.bookmarkId === Number(read[1]))!;
+        target.viewCount = 1;
+        return { ...target };
+      }
+      if (path.includes('/tags')) return [{ memberTagId: 1, ownerMemberId: 1, tagName: 'rare' }];
+      if (!path.startsWith('/api/bookmarks?') || init?.method) return respond(path, init);
+      if (listFails) throw new ApiError({ status: 500, code: 'C006', message: 'internal' });
+      const params = new URLSearchParams(path.split('?')[1]);
+      const tags = params.getAll('tags');
+      const matched = all.filter((b) => (!params.get('unreadOnly') || b.viewCount === 0)
+        && (tags.length === 0 || b.tags.some((tag) => tags.includes(tag))));
+      const offset = Number(params.get('offset') ?? 0);
+      return { bookmarks: matched.slice(offset, offset + Number(params.get('limit'))).map((b) => ({ ...b })), totalCount: matched.length, matchingFolderIds: [] };
+    });
+  });
+
+  test('패널을 닫은 채 시작해 처음 열어도 끝까지 내리면 136개가 모두 나온다', async () => {
+    useUIStore.setState({ rightPanelOpen: false });
+    renderWithIntl(<QueryProvider><RightPanel /></QueryProvider>);
+    await wait();
+    act(() => useUIStore.setState({ rightPanelOpen: true }));
+    await screen.findByText('Docs 100');
+    await scrollToEnd();
+    await screen.findByText('Docs 136');
+    expect(new Set(titles()).size).toBe(136);
+    expect(watchers.size).toBe(0);
+  });
+
+  test('안 읽은 링크 150개 중 10개를 읽고 끝까지 내려도 빠지거나 겹치지 않는다', async () => {
+    all = Array.from({ length: 150 }, (_, i) => ({ ...bookmark(i + 1), link: { originalUrl: `https://a${i}.example` } as BookmarkResponse['link'] }));
+    window.open = jest.fn();
+    useFolderStore.setState({ unreadFilter: true });
+    await openPanel();
+    for (let id = 1; id <= 10; id++) {
+      fireEvent.click(screen.getByText(`Docs ${id}`));
+      await waitFor(() => expect(screen.queryByText(`Docs ${id}`)).toBeNull());
+    }
+    expect(screen.getByText('140 Links')).toBeInTheDocument();
+    await scrollToEnd();
+    await screen.findByText('Docs 150');
+    expect(titles()).toEqual(Array.from({ length: 140 }, (_, i) => `Docs ${i + 11}`));
+  });
+
+  test('태그 필터는 아직 불러오지 않은 링크까지 서버에서 찾고 개수가 결과와 같다', async () => {
+    await openPanel();
+    fireEvent.click(screen.getByText('Tags'));
+    fireEvent.click(await screen.findByText('rare'));
+    await screen.findByText('Docs 125');
+    expect(titles()).toEqual(['Docs 125']);
+    expect(screen.getByText('1 Links')).toBeInTheDocument();
+    expect(queries().at(-1)!.getAll('tags')).toEqual(['rare']);
+  });
+
+  test('다음 쪽을 받지 못하면 되풀이하지 않고 다시 시도 버튼을 보여 준다', async () => {
+    jest.useFakeTimers();
+    try {
+      renderWithIntl(<QueryProvider><RightPanel /></QueryProvider>);
+      await act(async () => { await jest.advanceTimersByTimeAsync(0); });
+      listFails = true;
+      await scrollToEnd();
+      await act(async () => { await jest.advanceTimersByTimeAsync(5000); });
+      const sent = queries().length;
+      await scrollToEnd();
+      await act(async () => { await jest.advanceTimersByTimeAsync(5000); });
+      expect(queries()).toHaveLength(sent);
+      listFails = false;
+      fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+      await act(async () => { await jest.advanceTimersByTimeAsync(0); });
+      expect(screen.getByText('Docs 136')).toBeInTheDocument();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('링크를 지우거나 옮기면 폴더 개수도 다시 조회한다', async () => {
+    await openPanel();
+    const rootCalls = () => api.mock.calls.filter(([path]) => path.includes('/root')).length;
+    const before = rootCalls();
+    fireEvent.click(screen.getAllByTitle('More actions')[0]);
+    fireEvent.click(screen.getAllByText('Delete')[0]);
+    await waitFor(() => expect(rootCalls()).toBe(before + 1));
+    startEdit(1);
+    fireEvent.click(screen.getByTitle('폴더 이동'));
+    fireEvent.click(screen.getByText('Reading'));
+    fireEvent.click(screen.getByTitle('Save changes'));
+    await waitFor(() => expect(writes('PUT')).toHaveLength(1));
+    await waitFor(() => expect(rootCalls()).toBe(before + 2));
+  });
+});
+
+test('동작이 없는 Change View 메뉴는 보이지 않는다', async () => {
+  await openPanel();
+  fireEvent.click(screen.getByText('more_horiz'));
+  expect(screen.getByText('Bulk Edit')).toBeInTheDocument();
+  expect(screen.queryByText('Change View')).toBeNull();
 });

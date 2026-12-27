@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchClient } from './fetchClient';
+import { invalidateOwnCalendar } from './calendarApi';
 import { HANDLES_OWN_ERROR } from './failureToast';
 import type { FolderResponse, CreateFolderRequest, UpdateFolderRequest, MoveFolderRequest } from '@/lib/types/folder';
 
@@ -27,6 +28,7 @@ export function useSetFolderPinned(ownerMemberId: number) {
       fetchClient<FolderResponse>(`/api/folders/${folderId}/pinned`, {
         method: 'PATCH', body: JSON.stringify({ pinned }),
       }),
+    meta: HANDLES_OWN_ERROR,
     onSuccess: (confirmed) => {
       queryClient.setQueryData<FolderResponse[]>(['folders', 'root', ownerMemberId], old =>
         old?.map(folder => folder.memberFolderId === confirmed.memberFolderId ? confirmed : folder));
@@ -126,6 +128,9 @@ export function useDeleteFolder() {
     mutationFn: deleteFolder,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['folders'] });
+      queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
+      queryClient.invalidateQueries({ queryKey: ['tags'] });
+      invalidateOwnCalendar(queryClient);
     },
   });
 }

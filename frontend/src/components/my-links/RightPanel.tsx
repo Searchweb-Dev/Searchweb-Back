@@ -13,50 +13,22 @@ import type { BookmarkResponse } from '@/lib/types/bookmark';
 import { FOLDER_TYPE, type FolderResponse } from '@/lib/types/folder';
 import { isAuthExpired, showFailureToast } from '@/lib/api/failureToast';
 import { showToast } from '@/lib/store/toastStore';
+import { formatRelativeTime, getDaysSinceSaveBucket } from './linkTime';
 import { parseTags, useLinkEdits, type LinkDraft, type LinkEditView } from './useLinkEdits';
 import { compareFolders } from '@/lib/utils/folderUtils';
 import { buildGoogleFaviconUrl, getUrlHostname, buildDirectFaviconUrl, isGoogleFaviconUrl } from '@/lib/utils/favicon';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
 import { useLocale, useTranslations } from 'next-intl';
-import type { AppLocale } from '@/i18n/config';
-import { formatInstantDateEn } from '@/i18n/format';
 import { useFolderDisplayName } from '@/i18n/folderDisplay';
 
-/**
- * 날짜 문자열을 받아 현재 시간 기준 상대적인 시간(예: Just now, 5m ago)으로 변환합니다.
- * - 7일 이상: en은 KST 기준 `Nov 21, 2026`(명세 2.5절 D-10), ko는 기존 브라우저 형식 그대로
- */
-export function formatRelativeTime(dateString: string, locale: AppLocale = 'ko'): string {
-  const now = Date.now();
-  const date = new Date(dateString).getTime();
-  const diff = now - date;
-  const seconds = Math.floor(diff / 1000);
-  if (seconds < 60) return 'Just now';
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  if (locale === 'en') return formatInstantDateEn(dateString);
-  return new Date(dateString).toLocaleDateString();
-}
-/**
- * KPI: 저장 후 재사용 시점까지 걸린 일수를 범주형 버킷 문자열 변환 메서드
- */
-function getDaysSinceSaveBucket(createdAt: string): string {
-  const savedAt = new Date(createdAt).getTime();
-  if (!Number.isFinite(savedAt)) return 'unknown';
-
-  // 저장일과 오늘 사이의 날짜 차이 계산
-  const days = Math.floor((Date.now() - savedAt) / (1000 * 60 * 60 * 24));
-
-  // 분석용 주기 버킷으로 변환하여 반환
-  if (days <= 0) return '0d';        // 저장 당일
-  if (days <= 7) return '1_7d';      // 2일~7일
-  if (days <= 30) return '8_30d';    // 8일~30일
-  return '31d_plus';                 // 31일 이상
+/** 편집 중인 항목의 저장, 취소 버튼 그림 */
+function EditActionIcon({ path }: { path: string }) {
+  return (
+    <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <path d={path} />
+    </svg>
+  );
 }
 
 /**
@@ -121,6 +93,8 @@ function LinkItem({
   const noteInputRef = useRef<HTMLInputElement>(null);     // 메모 입력창 참조
   const itemRef = useRef<HTMLDivElement>(null);            // LinkItem 전체 컨테이너 참조
   const isActive = (isBulkEditMode && isSelected) || isEditing;
+  // 열린 메뉴와 폴더 목록이 다음 항목 밑에 깔리지 않게 이 항목을 위로 올린다 (터치 화면에는 hover가 없다)
+  const isRaised = isDropdownOpen || isEditing;
   const itemDarkClass = isActive
     ? 'dark:border-violet-400/55 dark:[background:linear-gradient(135deg,rgba(109,40,217,0.24)_0%,rgba(139,92,246,0.16)_52%,rgba(30,41,59,0.2)_100%)] dark:shadow-[0_22px_46px_-24px_rgba(124,58,237,0.58),0_0_0_1px_rgba(167,139,250,0.14)]'
     : 'dark:border-gray-800/60 dark:[background-color:rgba(15,23,42,0.35)] dark:[background-image:none] dark:hover:border-violet-400/35 dark:hover:shadow-[0_16px_36px_-20px_rgba(124,58,237,0.3),inset_0_0_0_1px_rgba(139,92,246,0.18)]';
@@ -220,7 +194,7 @@ function LinkItem({
         const next = e.relatedTarget;
         if (isEditing && next && !e.currentTarget.contains(next) && !next.closest('[data-toaster]')) finishEditing();
       }}
-      className={`group relative isolate z-0 hover:z-20 flex items-center p-3.5 rounded-xl transition-all duration-300 cursor-pointer border shadow-sm backdrop-blur-[6px] dark:backdrop-blur-none select-none ${
+      className={`group relative isolate ${isRaised ? 'z-20' : 'z-0 hover:z-20'} flex items-center ${isEditing ? 'max-sm:flex-wrap max-sm:gap-y-2' : ''} p-3.5 rounded-xl transition-all duration-300 cursor-pointer border shadow-sm backdrop-blur-[6px] dark:backdrop-blur-none select-none ${
         isActive
           ? 'border-violet-400/25 bg-white/94 shadow-[0_22px_45px_-20px_rgba(124,58,237,0.22),0_15px_25px_-10px_rgba(124,58,237,0.14),0_0_0_1px_rgba(167,139,250,0.18)]'
           : 'border-gray-200/75 bg-white/88 hover:border-violet-500/50 hover:bg-white/90 hover:shadow-[0_12px_36px_-12px_rgba(0,0,0,0.08),inset_0_0_0_1px_rgba(124,58,237,0.4)] hover:backdrop-blur-md'
@@ -346,7 +320,7 @@ function LinkItem({
             {draft ? (
                 <input
                 type="text"
-                className="flex-1 text-xs font-medium bg-gray-50/80 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700/50 rounded-md outline-none text-gray-900 dark:text-gray-100 px-2 h-full py-0 leading-none focus:border-gray-300 dark:focus:border-gray-600"
+                className="flex-1 min-w-0 text-xs font-medium bg-gray-50/80 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700/50 rounded-md outline-none text-gray-900 dark:text-gray-100 px-2 h-full py-0 leading-none focus:border-gray-300 dark:focus:border-gray-600"
                 value={draft.title}
                 onChange={(e) => editDraft({ title: e.target.value })}
                 onKeyDown={handleEditKeyDown}
@@ -354,7 +328,7 @@ function LinkItem({
               />
             ) : (
               <h4
-                className="text-xs font-semibold text-gray-900 dark:text-gray-100 truncate pr-2 group-hover:whitespace-normal group-hover:line-clamp-2 transition-all duration-300 group-hover:text-violet-700 dark:group-hover:text-violet-100 cursor-pointer w-full border border-transparent flex items-center px-0 leading-tight"
+                className="text-xs font-semibold text-gray-900 dark:text-gray-100 truncate pr-2 group-hover:whitespace-normal group-hover:line-clamp-2 transition-all duration-300 group-hover:text-violet-700 dark:group-hover:text-violet-100 cursor-pointer w-full border border-transparent px-0 leading-tight"
               >{shown.title}</h4>
             )}
           </div>
@@ -444,7 +418,7 @@ function LinkItem({
 
       {/* Note Edit Input | 메모 편집창 (편집 모드 시에만 나타남) */}
       {draft && (
-        <div className="relative z-10 flex-1 min-w-0 ml-4 h-[30px]">
+        <div className="relative z-10 flex-1 min-w-0 ml-4 h-[30px] max-sm:order-1 max-sm:basis-full max-sm:ml-0">
           <input
             type="text"
             className="w-full text-xs font-medium bg-gray-50/80 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700/50 rounded-md outline-none text-gray-900 dark:text-gray-100 px-2 h-full py-0 leading-none focus:border-gray-300 dark:focus:border-gray-600"
@@ -465,46 +439,56 @@ function LinkItem({
         </div>
       )}
 
-      <div className="relative z-10 shrink-0 ml-4 flex items-center justify-end w-8" ref={dropdownRef}>
+      {/* 날짜와 버튼: 마우스 화면에서는 올렸을 때 날짜 자리에 버튼이 나타나고, 터치 화면에서는 나란히 항상 보인다 */}
+      <div className="relative z-10 shrink-0 ml-3 flex items-center justify-end gap-1 min-w-7" ref={dropdownRef}>
         {!isBulkEditMode && !isEditing && (
-          <span className={`text-[9.5px] text-gray-400 dark:text-gray-500 whitespace-nowrap transition-all duration-200 absolute right-0 pointer-events-none ${isDropdownOpen ? 'opacity-0' : 'group-hover:opacity-0 group-hover:-translate-x-1 group-hover:text-violet-500/80 dark:group-hover:text-violet-300/80'}`}>
+          <span className={`text-[9.5px] text-gray-400 dark:text-gray-500 whitespace-nowrap transition-all duration-200 pointer-events-none ${isDropdownOpen ? '[@media(hover:hover)]:opacity-0' : 'group-hover:opacity-0 group-hover:-translate-x-1 group-hover:text-violet-500/80 dark:group-hover:text-violet-300/80'}`}>
             {formatRelativeTime(data.createdAt, locale)}
           </span>
         )}
-        {/* More Actions Button | 더보기/편집취소 버튼 */}
-        <button 
-          className={`p-1 mt-0.5 rounded-md text-gray-400 hover:text-violet-600 dark:text-gray-500 dark:hover:text-violet-200 hover:bg-violet-50/80 dark:hover:bg-violet-500/15 transition-all absolute right-[-4px] ${isEditing ? 'opacity-100 text-violet-600 dark:text-violet-200' : (isDropdownOpen ? 'opacity-100 bg-violet-50/80 dark:bg-violet-500/15 text-violet-600 dark:text-violet-200' : 'opacity-0 group-hover:opacity-100')}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (isEditing) {
-              cancelEditing();
-            } else {
+        {isEditing ? (
+          <>
+            {/* 취소는 더보기 버튼이 있던 자리에 두지 않는다. 저장에 실패해 편집 칸이 다시 열릴 때 잘못 눌러 입력을 잃지 않게 한다. */}
+            <button
+              type="button"
+              className="p-1 rounded-md text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700/50 transition-all"
+              onClick={(e) => {
+                e.stopPropagation();
+                cancelEditing();
+              }}
+              title="Cancel editing"
+            >
+              <EditActionIcon path="M18 6L6 18M6 6l12 12" />
+            </button>
+            <button
+              type="button"
+              className="p-1 -mr-1 rounded-md text-violet-600 dark:text-violet-200 hover:bg-violet-50/80 dark:hover:bg-violet-500/15 transition-all"
+              onClick={(e) => {
+                e.stopPropagation();
+                finishEditing();
+              }}
+              title="Save changes"
+            >
+              <EditActionIcon path="M20 6L9 17l-5-5" />
+            </button>
+          </>
+        ) : !isBulkEditMode && (
+          <button
+            type="button"
+            className={`p-1 rounded-md hover:text-violet-600 dark:hover:text-violet-200 hover:bg-violet-50/80 dark:hover:bg-violet-500/15 transition-all [@media(hover:hover)]:absolute [@media(hover:hover)]:right-[-4px] [@media(hover:none)]:-mr-1 ${isDropdownOpen ? 'opacity-100 bg-violet-50/80 dark:bg-violet-500/15 text-violet-600 dark:text-violet-200' : 'text-gray-400 dark:text-gray-500 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}
+            onClick={(e) => {
+              e.stopPropagation();
               setIsDropdownOpen(!isDropdownOpen);
-            }
-          }}
-          title={isEditing ? "Cancel editing" : "More actions"}
-        >
-          <svg 
-            className="w-4 h-4 transition-transform duration-200" 
-            style={{ transform: isEditing ? 'rotate(90deg)' : 'none' }}
-            viewBox="0 0 24 24" 
-            fill="none" 
-            stroke="currentColor" 
-            strokeWidth="2.5" 
-            strokeLinecap="round" 
-            strokeLinejoin="round"
+            }}
+            title="More actions"
           >
-            {isEditing ? (
-              <path d="M18 6L6 18M6 6l12 12" />
-            ) : (
-              <>
-                <circle cx="12" cy="12" r="1" />
-                <circle cx="12" cy="5" r="1" />
-                <circle cx="12" cy="19" r="1" />
-              </>
-            )}
-          </svg>
-        </button>
+            <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="1" />
+              <circle cx="12" cy="5" r="1" />
+              <circle cx="12" cy="19" r="1" />
+            </svg>
+          </button>
+        )}
 
         {/* Dropdown Menu | 드롭다운 메뉴 (수정/삭제) */}
         {isDropdownOpen && !isBulkEditMode && (
@@ -551,6 +535,7 @@ export function RightPanel() {
   const panelDisplayName = useFolderDisplayName();
   const tPanelFolder = useTranslations('folder');
   const tPanel = useTranslations('linkPanel');
+  const tCommon = useTranslations('common');
   // 결과 안내는 요청이 끝난 시점에 적용된 언어로 만든다
   const tPanelRef = useRef(tPanel);
   useEffect(() => { tPanelRef.current = tPanel; }, [tPanel]);
@@ -623,11 +608,13 @@ export function RightPanel() {
     isError: isBookmarksError,
     fetchNextPage,
     hasNextPage,
-    isFetchingNextPage
+    isFetchingNextPage,
+    isFetchNextPageError
   } = useInfiniteBookmarks({
     folderId: unorganizedFilter && unorganizedFolderId ? unorganizedFolderId : selectedFolderId,
     sort: backendSort,
     query: linkSearchQuery,
+    tags: selectedTags.length > 0 ? selectedTags : undefined,
     unreadOnly: unreadFilter || undefined,
     savedTodayOnly: savedTodayFilter || undefined,
     limit: 100, // 한 페이지당 100개씩 로드
@@ -635,8 +622,10 @@ export function RightPanel() {
     enabled: isReadyToFetchBookmarks
   });
 
-  // 모든 페이지의 북마크를 하나의 배열로 펼침
-  const bookmarks = infiniteData?.pages.flatMap(page => page.bookmarks) ?? [];
+  // 모든 페이지의 북마크를 하나의 배열로 펼침 (다음 페이지를 받는 사이 새 링크가 저장되면 같은 링크가 두 페이지에 올 수 있어 한 번만 남긴다)
+  const bookmarks = [...new Map(
+    (infiniteData?.pages ?? []).flatMap(page => page.bookmarks).map(bookmark => [bookmark.bookmarkId, bookmark])
+  ).values()];
   const totalCount = infiniteData?.pages[0]?.totalCount ?? 0;
 
   // KPI: 링크 검색 완료 시점 및 통계(이벤트) 기록을 위한 이펙트 (분석 전용 2초 디바운스 적용)
@@ -675,31 +664,35 @@ export function RightPanel() {
     isBookmarksError,
   ]);
 
-  // 스크롤 하단 감지를 위한 Ref 및 Observer
-  const observerTarget = useRef<HTMLDivElement>(null);
-
+  // KPI: 태그 클릭(필터 탐색) 이벤트 전송 (고른 태그의 조회가 끝난 뒤 결과 개수 포함)
+  const isTagClickPendingRef = useRef(false);
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      entries => {
-        if (entries[0].isIntersecting && hasNextPage && !isFetchingNextPage) {
-          fetchNextPage();
-        }
-      },
-      { threshold: 0.1 } // 10% 정도 보일 때 미리 로드
-    );
-
-    if (observerTarget.current) {
-      observer.observe(observerTarget.current);
-    }
-
-    return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+    if (!isTagClickPendingRef.current || isBookmarksLoading || isBookmarksError) return;
+    isTagClickPendingRef.current = false;
+    trackEvent(ANALYTICS_EVENTS.TAG_CLICK, { event_params: { result_count: totalCount } });
+  }, [selectedTags, totalCount, isBookmarksLoading, isBookmarksError]);
 
   // API 뮤테이션 (수정/삭제/조회기록)
   const deleteBookmarkMutation = useDeleteBookmark();
   const updateBookmarkMutation = useUpdateBookmark();
   const recordViewMutation = useRecordBookmarkView();
   const linkEdits = useLinkEdits(bookmarks, () => tPanelRef.current('updateFailed'));
+
+  // 목록 끝이 보이면 다음 페이지를 가져온다. 끝 요소는 패널을 열 때 생기므로 상태로 받아 그때 관찰을 시작한다.
+  // - 읽음 기록 중에는 안 읽은 목록의 개수가 바뀌는 중이라 기다린다
+  // - 실패하면 되풀이해 요청하지 않고 다시 시도 버튼을 보여 준다
+  const [listEnd, setListEnd] = useState<HTMLDivElement | null>(null);
+  const canLoadMore = hasNextPage && !isFetchingNextPage && !isFetchNextPageError && !recordViewMutation.isPending;
+  useEffect(() => {
+    if (!listEnd || !canLoadMore) return;
+    const observer = new IntersectionObserver(
+      (entries) => { if (entries.some((entry) => entry.isIntersecting)) fetchNextPage(); },
+      { threshold: 0.1 } // 10% 정도 보일 때 미리 로드
+    );
+    observer.observe(listEnd);
+    return () => observer.disconnect();
+  }, [listEnd, canLoadMore, fetchNextPage]);
+
   // KPI: 북마크 클릭 시 유입 소스 판정 메서드(검색어 여부, 태그 여부, 필터/폴더 여부 등 기준)
   // 필터(오늘 저장/미읽음/미분류 등)가 적용된 상태에서 폴더를 클릭해 범위를 좁힌 경우, 필터 탐색의 맥락을 보존하기 위해 filter 판정을 folder보다 우선하여 처리
   const getBookmarkClickSource = () => {
@@ -750,11 +743,6 @@ export function RightPanel() {
     };
   }, [isTagDropdownOpen, isMoreMenuOpen]);
 
-  // Client-side filtering logic (Tags only; date/unread/folder filters are handled by the API)
-  const allLinks = bookmarks ?? [];
-  const filteredLinks = selectedTags.length > 0
-    ? allLinks.filter(link => link.tags?.some(tag => selectedTags.includes(tag)))
-    : allLinks;
   const emptyLinksMessage = (() => {
     if (selectedTags.length > 0) return 'No links match selected tags';
     
@@ -785,25 +773,8 @@ export function RightPanel() {
 
   /** 태그 선택/해제 */
   const toggleTag = (tag: string) => {
-
-    // 다음으로 선택될 태그 목록을 가상으로 먼저 계산
-    const nextSelectedTags = selectedTags.includes(tag)
-      ? selectedTags.filter((selectedTag) => selectedTag !== tag)  // 클릭한 태그가 이미 있으면 제거
-      : [...selectedTags, tag];                                    // 없으면 추가
-
-    // 위에서 만든 가상의 태그 목록을 기준으로 필터링될 북마크 개수를 즉시 구함
-    const resultCount = nextSelectedTags.length > 0
-      ? allLinks.filter((link) =>
-          link.tags?.some((linkTag) => nextSelectedTags.includes(linkTag))).length
-      : allLinks.length;
-
-    setSelectedTags(nextSelectedTags);
-    // KPI: 태그 클릭(필터 탐색) 이벤트 전송 (필터링된 북마크 개수 포함)
-    trackEvent(ANALYTICS_EVENTS.TAG_CLICK, {
-      event_params: {
-        result_count: resultCount,
-      }
-    });
+    isTagClickPendingRef.current = true;
+    setSelectedTags((prev) => (prev.includes(tag) ? prev.filter((selected) => selected !== tag) : [...prev, tag]));
   };
 
   /** 대량 편집 시 링크 선택/해제 */
@@ -815,10 +786,10 @@ export function RightPanel() {
 
   /** 전체 선택/해제 */
   const handleSelectAll = () => {
-    if (selectedLinkIds.length === filteredLinks.length) {
+    if (selectedLinkIds.length === bookmarks.length) {
       setSelectedLinkIds([]);
     } else {
-      setSelectedLinkIds(filteredLinks.map(link => link.bookmarkId));
+      setSelectedLinkIds(bookmarks.map(link => link.bookmarkId));
     }
   };
 
@@ -864,16 +835,11 @@ export function RightPanel() {
   };
 
   /** 대량 링크 폴더 일괄 이동 핸들러 */
-  const handleBulkMove = (targetFolderId: number) => runBulk(async (bookmarkId) => {
-    const bookmark = bookmarks.find((b) => b.bookmarkId === bookmarkId);
-    if (!bookmark) throw new Error(`Bookmark ${bookmarkId} is not loaded`);
-    await updateBookmarkMutation.mutateAsync({
-      bookmarkId,
-      memberFolderId: targetFolderId,
-      displayTitle: bookmark.displayTitle,
-      note: bookmark.note ?? undefined,
-    });
-  }, { done: 'bulkMoved', partial: 'bulkMovePartial' });
+  // 폴더만 보낸다. 제목과 메모를 함께 보내면 방금 고친 내용이 목록의 옛 값으로 되돌아갈 수 있다.
+  const handleBulkMove = (targetFolderId: number) => runBulk(
+    (bookmarkId) => updateBookmarkMutation.mutateAsync({ bookmarkId, memberFolderId: targetFolderId }),
+    { done: 'bulkMoved', partial: 'bulkMovePartial' },
+  );
 
   /** 대량 링크 일괄 삭제 핸들러 */
   const handleBulkDelete = () => runBulk(
@@ -1068,13 +1034,6 @@ export function RightPanel() {
                     <span className="material-symbols-outlined !text-[12px]">checklist</span>
                     Bulk Edit
                   </button>
-                  <button
-                    className="flex items-center gap-2 px-3.5 py-2 text-[10px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors text-left w-full"
-                    onClick={() => setIsMoreMenuOpen(false)}
-                  >
-                    <span className="material-symbols-outlined !text-[12px]">grid_view</span>
-                    Change View
-                  </button>
                 </div>
               )}
             </div>
@@ -1141,8 +1100,8 @@ export function RightPanel() {
             <span className="material-symbols-outlined animate-spin text-xl">progress_activity</span>
             <p className="text-xs font-medium">Loading links...</p>
           </div>
-        ) : filteredLinks.length > 0 ? (
-          filteredLinks.map(link => (
+        ) : bookmarks.length > 0 ? (
+          bookmarks.map(link => (
             <LinkItem
               key={link.bookmarkId}
               data={link}
@@ -1167,7 +1126,12 @@ export function RightPanel() {
         )}
 
         {/* Infinite Scroll Trigger & Loader | 무한 스크롤 트리거 및 로딩 표시 */}
-        <div ref={observerTarget} className="h-10 flex items-center justify-center w-full">
+        <div ref={setListEnd} className="h-10 flex items-center justify-center w-full">
+          {isFetchNextPageError && !isFetchingNextPage && (
+            <button type="button" onClick={() => fetchNextPage()} className="text-[11px] font-medium text-violet-600 dark:text-violet-300 underline underline-offset-2">
+              {tCommon('retry')}
+            </button>
+          )}
           {isFetchingNextPage && (
             <div className="flex items-center gap-2 text-gray-400 py-4">
               <span className="material-symbols-outlined animate-spin text-sm">progress_activity</span>
@@ -1184,9 +1148,9 @@ export function RightPanel() {
           <div className="flex items-center gap-2">
             <button 
               onClick={handleSelectAll}
-              className={`w-4 h-4 rounded-md border flex items-center justify-center transition-all ${selectedLinkIds.length === filteredLinks.length && filteredLinks.length > 0 ? 'bg-slate-600 border-slate-600 text-white shadow-sm' : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800'}`}
+              className={`w-4 h-4 rounded-md border flex items-center justify-center transition-all ${selectedLinkIds.length === bookmarks.length && bookmarks.length > 0 ? 'bg-slate-600 border-slate-600 text-white shadow-sm' : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800'}`}
             >
-              {selectedLinkIds.length === filteredLinks.length && filteredLinks.length > 0 && <span className="material-symbols-outlined !text-[12px] font-bold">check</span>}
+              {selectedLinkIds.length === bookmarks.length && bookmarks.length > 0 && <span className="material-symbols-outlined !text-[12px] font-bold">check</span>}
             </button>
             <span className="text-[11px] font-semibold text-gray-700 dark:text-gray-300 whitespace-nowrap">
               {selectedLinkIds.length} <span className="opacity-70 font-medium">selected</span>
