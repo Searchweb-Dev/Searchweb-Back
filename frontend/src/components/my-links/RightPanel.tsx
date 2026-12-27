@@ -101,6 +101,7 @@ function LinkItem({
   onToggleSelect,
   onDelete,
   failedDraft,
+  isSaving,
   onSave,
   onDiscardFailedDraft,
   onOpenLink,
@@ -112,6 +113,7 @@ function LinkItem({
   onToggleSelect?: (id: number) => void;
   onDelete?: (id: number) => void;
   failedDraft?: LinkDraft; // 저장에 실패해 남겨 둔 편집 내용 (패널을 닫았다 열어도 이어서 고칠 수 있음)
+  isSaving: boolean;       // 이 링크의 수정 요청이 진행 중인지 (결과가 나오기 전에 다시 편집하면 앞뒤 저장이 섞임)
   onSave: (bookmarkId: number, draft: LinkDraft, tagsChanged: boolean) => Promise<boolean>; // 저장에 성공하면 true
   onDiscardFailedDraft: (id: number) => void;
   onOpenLink?: (bookmark: BookmarkResponse) => void;
@@ -543,11 +545,12 @@ function LinkItem({
           <div className="absolute right-0 top-full mt-1 w-28 bg-white dark:bg-gray-800 rounded-lg shadow-[0_4px_20px_-4px_rgba(0,0,0,0.1)] border border-gray-100 dark:border-gray-700 py-1 z-20 flex flex-col">
             {/* Edit Button | 수정 버튼 */}
             <button 
-              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 hover:text-gray-900 transition-colors text-left"
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 hover:text-gray-900 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={isSaving}
               onClick={(e) => {
                 e.stopPropagation();
                 setIsDropdownOpen(false);
-                setDraft(shown);
+                setDraft(failedDraft ?? shown); // 저장에 실패해 남겨 둔 내용이 있으면 이어서 고친다
               }}
             >
               <span className="material-symbols-outlined !text-[14px]" style={{ fontVariationSettings: "'wght' 300" }}>edit</span>
@@ -878,8 +881,11 @@ export function RightPanel() {
     });
   };
 
+  const [savingIds, setSavingIds] = useState<number[]>([]); // 수정 요청이 진행 중인 링크
+
   /** 북마크 편집 저장 핸들러: 제목, 메모, 폴더, 태그를 한 번에 보낸다 */
   const handleSaveBookmark = async (bookmarkId: number, draft: LinkDraft, tagsChanged: boolean): Promise<boolean> => {
+    setSavingIds((prev) => [...prev, bookmarkId]);
     try {
       await updateBookmarkMutation.mutateAsync({
         bookmarkId,
@@ -894,6 +900,8 @@ export function RightPanel() {
       setFailedDrafts((prev) => ({ ...prev, [bookmarkId]: draft }));
       showFailureToast(error, tPanelRef.current('updateFailed'));
       return false;
+    } finally {
+      setSavingIds((prev) => prev.filter((id) => id !== bookmarkId));
     }
   };
 
@@ -1212,6 +1220,7 @@ export function RightPanel() {
               onToggleSelect={toggleLinkSelection}
               onDelete={handleDeleteBookmark}
               failedDraft={failedDrafts[link.bookmarkId]}
+              isSaving={savingIds.includes(link.bookmarkId)}
               onSave={handleSaveBookmark}
               onDiscardFailedDraft={discardFailedDraft}
               onOpenLink={handleOpenLink}

@@ -294,7 +294,8 @@ public class BookmarkServiceImpl implements BookmarkService {
                 return new LinkLookup(canonicalUrl, legacyLink);
             }
             // 다른 회원이 만든 링크를 함께 쓰던 경우: 경로의 인코딩만 다르면 같은 주소이므로 이미 저장한 링크를 쓴다
-            if (legacyLink != null && LinkUrlNormalizer.differsOnlyByPathEncoding(url)
+            // (본인이 만든 링크는 위에서 원본 주소가 다르다고 확인됐으므로 쓰지 않는다)
+            if (legacyLink != null && !isCreator(legacyLink, memberId) && LinkUrlNormalizer.differsOnlyByPathEncoding(url)
                     && bookmarkDao.checkBookmarkExistsByUrl(memberId, legacyUrl) > 0
                     && bookmarkDao.checkBookmarkExistsByUrl(memberId, canonicalUrl) == 0) {
                 return new LinkLookup(canonicalUrl, legacyLink);

@@ -293,6 +293,11 @@ class LinkOwnershipPgIntegrationTest {
         assertThat(again.get("created").asBoolean()).isFalse();
         assertThat(again.get("bookmarkId").asLong()).isEqualTo(old);
 
+        // 본인이 만든 예전 링크라도 원본 주소에 쿼리가 있으면 다른 링크다
+        String other = "https://l.test/%ED%95%9C";
+        legacySave(a, folderA, legacyLink(a, "https://l.test/한", other + "?id=1", "l.test"));
+        assertThat(openedUrl(a, saveNew(a, folderA, other))).isEqualTo(other);
+
         // 쿼리가 있거나 디코딩하면 뜻이 달라지는 주소는 다른 링크다
         saveNew(b, folderB, url + "?id=1");
         long slash = legacyLink(a, "https://l.test/x/y", "https://l.test/x/y", "l.test");

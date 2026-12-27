@@ -151,6 +151,35 @@ describe('링크 편집', () => {
   });
 });
 
+test('저장 중에는 다시 편집할 수 없고, 그 사이 패널을 다시 열어도 실패한 내용을 이어서 고칠 수 있다', async () => {
+  let fail!: (error: Error) => void;
+  const respond = api.getMockImplementation()!;
+  api.mockImplementation((path: string, init?: { method?: string }) => init?.method === 'PUT'
+    ? new Promise((_resolve, reject) => { fail = reject; }) : respond(path, init));
+  await openPanel();
+  startEdit();
+  fireEvent.click(screen.getAllByText('#b tag')[0]);
+  type(screen.getByPlaceholderText('tags (comma separated)...'), 'new tag');
+  fireEvent.mouseDown(document.body);
+  await waitFor(() => expect(writes('PUT')).toHaveLength(1));
+
+  act(() => useUIStore.setState({ rightPanelOpen: false }));
+  act(() => useUIStore.setState({ rightPanelOpen: true }));
+  startEdit();
+  expect(screen.getAllByText('Edit')[0].closest('button')).toBeDisabled();
+  expect(screen.queryByDisplayValue('note 1')).toBeNull();
+
+  await act(async () => { fail(new TypeError('Failed to fetch')); });
+  await waitFor(() => expect(toastText()).toContain('수정한 내용을 저장하지 못했습니다'));
+  api.mockImplementation(respond);
+  fireEvent.click(screen.getAllByText('Edit')[0]);
+  const note = screen.getByDisplayValue('note 1');
+  type(note, 'fixed note');
+  fireEvent.keyDown(note, { key: 'Enter' });
+  await waitFor(() => expect(writes('PUT')).toHaveLength(2));
+  expect(writes('PUT')[1].body).toMatchObject({ note: 'fixed note', tags: 'new tag' });
+});
+
 test('삭제에 실패하면 알리고 링크를 남긴다', async () => {
   failWith[1] = new ApiError({ status: 500, code: 'C006', message: 'internal' });
   await openPanel();
