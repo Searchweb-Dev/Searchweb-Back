@@ -1,10 +1,12 @@
 package com.web.SearchWeb.config.jwt;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.web.SearchWeb.admin.access.AccessRecorder;
 import com.web.SearchWeb.auth.error.AuthErrorCode;
 import com.web.SearchWeb.auth.error.AuthException;
 import com.web.SearchWeb.auth.service.AuthService;
 import com.web.SearchWeb.auth.service.ExtensionAuthCodeService;
+import com.web.SearchWeb.config.common.ApiResponse;
 import com.web.SearchWeb.config.security.CookieUtils;
 import com.web.SearchWeb.config.security.HttpCookieOAuth2AuthorizationRequestRepository;
 import com.web.SearchWeb.member.dto.CustomOAuth2Member;
@@ -13,6 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
@@ -41,6 +44,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
     private final JwtProperties jwtProperties;
     private final HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository;
     private final AccessRecorder accessRecorder;
+    private final ObjectMapper objectMapper;
 
     @Value("${app.oauth2.redirect-uri}")
     private String oauth2RedirectUri;
@@ -84,6 +88,12 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         // 3. 검증 통과 시에만 토큰 발급 (실패 시 이 아래는 실행되지 않음)
         CustomOAuth2Member oAuth2Member = (CustomOAuth2Member) authentication.getPrincipal();
         Long memberId = oAuth2Member.getMemberId();
+        try {
+            authService.validateNotBlocked(memberId);
+        } catch (AuthException e) {
+            writeError(response, e);
+            return;
+        }
         String authEvent = oAuth2Member.isNewMember() ? "sign_up" : "login";
         String method = oAuth2Member.getProvider();
         targetUrl = UriComponentsBuilder.fromUriString(targetUrl)
@@ -123,6 +133,14 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
 
         // 5. 프론트엔드 콜백 URL로 redirect
         response.sendRedirect(targetUrl);
+    }
+
+    /** 로그인 거절 응답. 이 핸들러는 필터에서 실행돼 GlobalExceptionHandler 를 거치지 않으므로 직접 쓴다. */
+    private void writeError(HttpServletResponse response, AuthException e) throws IOException {
+        response.setStatus(e.getErrorCode().getStatus().value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write(objectMapper.writeValueAsString(ApiResponse.fail(e.getErrorCode())));
     }
 
     /**

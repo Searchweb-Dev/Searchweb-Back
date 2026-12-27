@@ -17,6 +17,9 @@ public interface AuthService {
     // 토큰 갱신
     AuthResponses.TokenPair refresh(String refreshToken);
 
+    // 차단된 회원이면 403 예외
+    void validateNotBlocked(Long memberId);
+
     // 로그아웃
     void logout(String refreshToken);
 
