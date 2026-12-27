@@ -18,14 +18,14 @@ class LinkAnalysisServiceImplContextLevelTest {
 
     @Test
     void determinesLowContextWhenCustomFoldersAreBelowThreshold() {
-        LinkAnalysisContextLevel level = determineContextLevel(customFolders(6));
+        LinkAnalysisContextLevel level = determineContextLevel(customFolders(9));
 
         assertThat(level).isEqualTo(LinkAnalysisContextLevel.LOW_CONTEXT);
     }
 
     @Test
     void ignoresUnorganizedFolderWhenDeterminingContextLevel() {
-        List<MemberFolder> folders = new ArrayList<>(customFolders(6));
+        List<MemberFolder> folders = new ArrayList<>(customFolders(9));
         folders.add(unorganizedFolder());
 
         LinkAnalysisContextLevel level = determineContextLevel(folders);
@@ -35,7 +35,7 @@ class LinkAnalysisServiceImplContextLevelTest {
 
     @Test
     void determinesHighContextWhenCustomFoldersMeetThreshold() {
-        LinkAnalysisContextLevel level = determineContextLevel(customFolders(7));
+        LinkAnalysisContextLevel level = determineContextLevel(customFolders(10));
 
         assertThat(level).isEqualTo(LinkAnalysisContextLevel.HIGH_CONTEXT);
     }
