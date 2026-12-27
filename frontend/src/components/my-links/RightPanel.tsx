@@ -13,6 +13,7 @@ import type { BookmarkResponse } from '@/lib/types/bookmark';
 import { FOLDER_TYPE, type FolderResponse } from '@/lib/types/folder';
 import { isAuthExpired, showFailureToast } from '@/lib/api/failureToast';
 import { showToast } from '@/lib/store/toastStore';
+import { parseTags, useLinkEdits, type LinkDraft, type LinkEditView } from './useLinkEdits';
 import { compareFolders } from '@/lib/utils/folderUtils';
 import { buildGoogleFaviconUrl, getUrlHostname, buildDirectFaviconUrl, isGoogleFaviconUrl } from '@/lib/utils/favicon';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
@@ -58,37 +59,6 @@ function getDaysSinceSaveBucket(createdAt: string): string {
   return '31d_plus';                 // 31일 이상
 }
 
-/** 링크 편집 중인 값. 편집이 끝나면 한 번에 저장한다. */
-interface LinkDraft {
-  title: string;
-  note: string;
-  tags: string; // 쉼표로 구분한 입력값
-  folderId: number;
-}
-
-function toDraft(data: BookmarkResponse): LinkDraft {
-  return {
-    title: data.displayTitle ?? '',
-    note: data.note ?? '',
-    tags: data.tags?.join(', ') ?? '',
-    folderId: data.memberFolderId,
-  };
-}
-
-function parseTags(input: string): string[] {
-  return [...new Set(input.split(',').map((tag) => tag.trim()).filter(Boolean))];
-}
-
-/** 태그는 순서와 상관없이 비교한다 */
-function isSameTags(a: string, b: string): boolean {
-  return parseTags(a).sort().join() === parseTags(b).sort().join();
-}
-
-function isSameDraft(a: LinkDraft, b: LinkDraft): boolean {
-  return a.title === b.title && a.note === b.note && a.folderId === b.folderId
-    && isSameTags(a.tags, b.tags);
-}
-
 /**
  * 각각의 북마크(링크) 항목을 렌더링하는 컴포넌트입니다.
  * 제목/메모 수정, 삭제, 상세 메뉴 기능을 포함합니다.
@@ -100,10 +70,11 @@ function LinkItem({
   folders,
   onToggleSelect,
   onDelete,
-  failedDraft,
-  isSaving,
-  onSave,
-  onDiscardFailedDraft,
+  edit,
+  onEditStart,
+  onEditChange,
+  onEditFinish,
+  onEditCancel,
   onOpenLink,
 }: {
   data: BookmarkResponse;
@@ -112,10 +83,11 @@ function LinkItem({
   folders?: FolderResponse[];
   onToggleSelect?: (id: number) => void;
   onDelete?: (id: number) => void;
-  failedDraft?: LinkDraft; // 저장에 실패해 남겨 둔 편집 내용 (패널을 닫았다 열어도 이어서 고칠 수 있음)
-  isSaving: boolean;       // 이 링크의 수정 요청이 진행 중인지 (결과가 나오기 전에 다시 편집하면 앞뒤 저장이 섞임)
-  onSave: (bookmarkId: number, draft: LinkDraft, tagsChanged: boolean) => Promise<boolean>; // 저장에 성공하면 true
-  onDiscardFailedDraft: (id: number) => void;
+  edit: LinkEditView; // 편집 상태 (항목이 사라져도 남도록 패널이 관리한다)
+  onEditStart: (bookmark: BookmarkResponse) => void;
+  onEditChange: (id: number, patch: Partial<LinkDraft>) => void;
+  onEditFinish: (bookmark: BookmarkResponse) => void; // 바뀐 것이 있으면 저장
+  onEditCancel: (id: number) => void;
   onOpenLink?: (bookmark: BookmarkResponse) => void;
 }) {
   // --- State Management | 상태 관리 ---
@@ -123,13 +95,10 @@ function LinkItem({
   const locale = useLocale();
   const displayName = useFolderDisplayName();
   const tFolder = useTranslations('folder');
-  const [draft, setDraft] = useState<LinkDraft | null>(failedDraft ?? null); // 편집 중인 값 (null이면 편집 중 아님)
+  const { draft, shown, isSaving } = edit;
   const [isTagEditing, setIsTagEditing] = useState(false);                   // 태그 입력창 표시 여부
-  // 저장을 보낸 값: 목록이 새로 조회돼 updatedAt이 바뀔 때까지 화면에 대신 보여 준다
-  const [sent, setSent] = useState<{ draft: LinkDraft; baseUpdatedAt: string | null } | null>(null);
-  const shown = sent && sent.baseUpdatedAt === data.updatedAt ? sent.draft : toDraft(data);
   const isEditing = draft !== null;
-  const editDraft = (patch: Partial<LinkDraft>) => setDraft((current) => current && { ...current, ...patch });
+  const editDraft = (patch: Partial<LinkDraft>) => onEditChange(data.bookmarkId, patch);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);               // 더보기 메뉴 오픈 여부 
   const [isFolderDropdownOpen, setIsFolderDropdownOpen] = useState(false);   // 폴더 이동 드롭다운 여부
   const [faviconFallbackStep, setFaviconFallbackStep] = useState<'google' | 'direct' | 'failed'>('google');
@@ -149,6 +118,7 @@ function LinkItem({
   const shownTags = parseTags((draft ?? shown).tags);
   const dropdownRef = useRef<HTMLDivElement>(null);        // 드롭다운 메뉴 참조
   const folderDropdownRef = useRef<HTMLDivElement>(null);  // 폴더 드롭다운 참조
+  const noteInputRef = useRef<HTMLInputElement>(null);     // 메모 입력창 참조
   const itemRef = useRef<HTMLDivElement>(null);            // LinkItem 전체 컨테이너 참조
   const isActive = (isBulkEditMode && isSelected) || isEditing;
   const itemDarkClass = isActive
@@ -185,40 +155,32 @@ function LinkItem({
   const fallbackInitial = fallbackDomain?.[0]?.toUpperCase() ?? 'L';
 
 
-  /** 편집 완료: 바뀐 값이 있으면 모아서 한 번만 저장한다 */
-  const finishEditing = async () => {
-    if (!draft) return;
-    // 제목을 비우면 기존 제목을 유지한다
-    const next = { ...draft, title: draft.title.trim() || shown.title, tags: parseTags(draft.tags).join(', ') };
-    setDraft(null);
+  const closeEditors = () => {
     setIsTagEditing(false);
     setIsFolderDropdownOpen(false);
-    if (isSameDraft(next, shown)) {
-      onDiscardFailedDraft(data.bookmarkId);
-      return;
-    }
-
-    setSent({ draft: next, baseUpdatedAt: data.updatedAt });
-    if (await onSave(data.bookmarkId, next, !isSameTags(next.tags, shown.tags))) return;
-    // 실패: 입력한 내용을 되살려 다시 편집할 수 있게 한다
-    setSent(null);
-    setDraft((current) => current ?? next);
   };
 
-  /** 편집 취소: 고친 내용을 버린다 */
+  const finishEditing = () => {
+    closeEditors();
+    onEditFinish(data);
+  };
+
   const cancelEditing = () => {
-    setDraft(null);
-    setIsTagEditing(false);
-    setIsFolderDropdownOpen(false);
-    onDiscardFailedDraft(data.bookmarkId);
+    closeEditors();
+    onEditCancel(data.bookmarkId);
   };
+
+  // 편집 칸이 열리면 메모 칸에 커서를 둔다. 실패한 편집이 다시 열릴 때 다른 칸에 입력 중이면 커서를 빼앗지 않는다.
+  useEffect(() => {
+    if (isEditing && document.activeElement === document.body) noteInputRef.current?.focus();
+  }, [isEditing]);
 
   /** 입력창 공통 키 처리: Enter는 저장, Escape는 취소 (한글 조합 중의 Enter는 글자 확정용이라 무시) */
   const handleEditKeyDown = (e: React.KeyboardEvent) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === 'Enter') {
       e.preventDefault();
-      void finishEditing();
+      finishEditing();
     } else if (e.key === 'Escape') {
       cancelEditing();
     }
@@ -238,7 +200,7 @@ function LinkItem({
       }
       // 항목 바깥을 누르면 편집을 끝낸다 (알림을 닫는 것은 제외)
       if (itemRef.current && !itemRef.current.contains(target) && !target.closest('[data-toaster]')) {
-        void finishEditing();
+        finishEditing();
       }
     }
 
@@ -252,7 +214,7 @@ function LinkItem({
       onBlur={(e) => {
         // 키보드로 항목 밖으로 나가면 편집을 끝낸다 (항목 안에서 옮겨 다니거나 알림을 닫을 때는 유지)
         const next = e.relatedTarget;
-        if (isEditing && next && !e.currentTarget.contains(next) && !next.closest('[data-toaster]')) void finishEditing();
+        if (isEditing && next && !e.currentTarget.contains(next) && !next.closest('[data-toaster]')) finishEditing();
       }}
       className={`group relative isolate z-0 hover:z-20 flex items-center p-3.5 rounded-xl transition-all duration-300 cursor-pointer border shadow-sm backdrop-blur-[6px] dark:backdrop-blur-none select-none ${
         isActive
@@ -482,11 +444,11 @@ function LinkItem({
           <input
             type="text"
             className="w-full text-xs font-medium bg-gray-50/80 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700/50 rounded-md outline-none text-gray-900 dark:text-gray-100 px-2 h-full py-0 leading-none focus:border-gray-300 dark:focus:border-gray-600"
+            ref={noteInputRef}
             value={draft.note}
             onChange={(e) => editDraft({ note: e.target.value })}
             onKeyDown={handleEditKeyDown}
             onClick={(e) => e.stopPropagation()}
-            autoFocus
           />
         </div>
       )}
@@ -550,7 +512,7 @@ function LinkItem({
               onClick={(e) => {
                 e.stopPropagation();
                 setIsDropdownOpen(false);
-                setDraft(failedDraft ?? shown); // 저장에 실패해 남겨 둔 내용이 있으면 이어서 고친다
+                onEditStart(data);
               }}
             >
               <span className="material-symbols-outlined !text-[14px]" style={{ fontVariationSettings: "'wght' 300" }}>edit</span>
@@ -733,6 +695,7 @@ export function RightPanel() {
   const deleteBookmarkMutation = useDeleteBookmark();
   const updateBookmarkMutation = useUpdateBookmark();
   const recordViewMutation = useRecordBookmarkView();
+  const linkEdits = useLinkEdits(bookmarks, () => tPanelRef.current('updateFailed'));
   // KPI: 북마크 클릭 시 유입 소스 판정 메서드(검색어 여부, 태그 여부, 필터/폴더 여부 등 기준)
   // 필터(오늘 저장/미읽음/미분류 등)가 적용된 상태에서 폴더를 클릭해 범위를 좁힌 경우, 필터 탐색의 맥락을 보존하기 위해 filter 판정을 folder보다 우선하여 처리
   const getBookmarkClickSource = () => {
@@ -867,41 +830,6 @@ export function RightPanel() {
       await deleteBookmarkMutation.mutateAsync(bookmarkId);
     } catch (error) {
       showFailureToast(error, tPanelRef.current('deleteFailed'));
-    }
-  };
-
-  // 저장에 실패한 편집 내용 (패널을 닫았다 열어도 남도록 여기에 둔다)
-  const [failedDrafts, setFailedDrafts] = useState<Record<number, LinkDraft>>({});
-  const discardFailedDraft = (bookmarkId: number) => {
-    setFailedDrafts((prev) => {
-      if (!(bookmarkId in prev)) return prev;
-      const next = { ...prev };
-      delete next[bookmarkId];
-      return next;
-    });
-  };
-
-  const [savingIds, setSavingIds] = useState<number[]>([]); // 수정 요청이 진행 중인 링크
-
-  /** 북마크 편집 저장 핸들러: 제목, 메모, 폴더, 태그를 한 번에 보낸다 */
-  const handleSaveBookmark = async (bookmarkId: number, draft: LinkDraft, tagsChanged: boolean): Promise<boolean> => {
-    setSavingIds((prev) => [...prev, bookmarkId]);
-    try {
-      await updateBookmarkMutation.mutateAsync({
-        bookmarkId,
-        displayTitle: draft.title,
-        note: draft.note,
-        memberFolderId: draft.folderId,
-        ...(tagsChanged && { tags: draft.tags }), // 바꾸지 않은 태그는 보내지 않아 서버의 값을 그대로 둔다
-      });
-      discardFailedDraft(bookmarkId);
-      return true;
-    } catch (error) {
-      setFailedDrafts((prev) => ({ ...prev, [bookmarkId]: draft }));
-      showFailureToast(error, tPanelRef.current('updateFailed'));
-      return false;
-    } finally {
-      setSavingIds((prev) => prev.filter((id) => id !== bookmarkId));
     }
   };
 
@@ -1219,10 +1147,11 @@ export function RightPanel() {
               folders={myFolders}
               onToggleSelect={toggleLinkSelection}
               onDelete={handleDeleteBookmark}
-              failedDraft={failedDrafts[link.bookmarkId]}
-              isSaving={savingIds.includes(link.bookmarkId)}
-              onSave={handleSaveBookmark}
-              onDiscardFailedDraft={discardFailedDraft}
+              edit={linkEdits.viewOf(link)}
+              onEditStart={linkEdits.start}
+              onEditChange={linkEdits.change}
+              onEditFinish={linkEdits.finish}
+              onEditCancel={linkEdits.cancel}
               onOpenLink={handleOpenLink}
             />
           ))

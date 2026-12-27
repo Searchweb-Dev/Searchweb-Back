@@ -151,33 +151,166 @@ describe('링크 편집', () => {
   });
 });
 
-test('저장 중에는 다시 편집할 수 없고, 그 사이 패널을 다시 열어도 실패한 내용을 이어서 고칠 수 있다', async () => {
-  let fail!: (error: Error) => void;
-  const respond = api.getMockImplementation()!;
-  api.mockImplementation((path: string, init?: { method?: string }) => init?.method === 'PUT'
-    ? new Promise((_resolve, reject) => { fail = reject; }) : respond(path, init));
-  await openPanel();
-  startEdit();
-  fireEvent.click(screen.getAllByText('#b tag')[0]);
-  type(screen.getByPlaceholderText('tags (comma separated)...'), 'new tag');
-  fireEvent.mouseDown(document.body);
-  await waitFor(() => expect(writes('PUT')).toHaveLength(1));
+describe('링크 편집: 저장을 기다리는 동안과 그 뒤', () => {
+  type Pending = { id: number; body: Record<string, unknown>; succeed: () => Promise<void>; fail: () => Promise<void> };
+  let pending: Pending[];
 
-  act(() => useUIStore.setState({ rightPanelOpen: false }));
-  act(() => useUIStore.setState({ rightPanelOpen: true }));
-  startEdit();
-  expect(screen.getAllByText('Edit')[0].closest('button')).toBeDisabled();
-  expect(screen.queryByDisplayValue('note 1')).toBeNull();
+  /** 수정 요청을 붙잡아 두고 시험에서 성공이나 실패로 끝낸다 */
+  beforeEach(() => {
+    pending = [];
+    const respond = api.getMockImplementation()!;
+    api.mockImplementation((path: string, init?: { method?: string; body?: string }) => {
+      if (init?.method !== 'PUT') return respond(path, init);
+      return new Promise((resolve, reject) => {
+        pending.push({
+          id: Number(path.split('/').pop()),
+          body: JSON.parse(init.body!),
+          succeed: () => act(async () => { resolve(await respond(path, init)); }),
+          fail: () => act(async () => { reject(new TypeError('Failed to fetch')); }),
+        });
+      });
+    });
+  });
 
-  await act(async () => { fail(new TypeError('Failed to fetch')); });
-  await waitFor(() => expect(toastText()).toContain('수정한 내용을 저장하지 못했습니다'));
-  api.mockImplementation(respond);
-  fireEvent.click(screen.getAllByText('Edit')[0]);
-  const note = screen.getByDisplayValue('note 1');
-  type(note, 'fixed note');
-  fireEvent.keyDown(note, { key: 'Enter' });
-  await waitFor(() => expect(writes('PUT')).toHaveLength(2));
-  expect(writes('PUT')[1].body).toMatchObject({ note: 'fixed note', tags: 'new tag' });
+  const clickOutside = () => fireEvent.mouseDown(document.body);
+  const reopenPanel = () => {
+    act(() => useUIStore.setState({ rightPanelOpen: false }));
+    act(() => useUIStore.setState({ rightPanelOpen: true }));
+  };
+  const saveNote = async (from: string, to: string) => {
+    const count = pending.length;
+    type(screen.getByDisplayValue(from), to);
+    clickOutside();
+    await waitFor(() => expect(pending).toHaveLength(count + 1));
+  };
+  const expectLocked = (index = 0) => {
+    fireEvent.click(screen.getAllByTitle('More actions')[index]);
+    expect(screen.getByText('Edit').closest('button')).toBeDisabled();
+    fireEvent.click(screen.getAllByTitle('More actions')[index]);
+  };
+  const editors = () => screen.queryAllByTitle('Cancel editing');
+
+  /** 첫 저장(N2)이 실패한 뒤 N3로 고쳐 다시 저장하고 결과를 기다리는 상태 */
+  async function retryAfterFailure() {
+    await openPanel();
+    startEdit();
+    await saveNote('note 1', 'N2');
+    await pending[0].fail();
+    await saveNote('N2', 'N3');
+  }
+
+  test.each([['그대로 두면', false], ['패널을 닫았다 열면', true]])(
+    '실패 뒤 다시 저장하는 동안 %s 예전 내용이 열리지 않고, 성공 뒤 바깥을 눌러도 되돌아가지 않는다', async (_name, reopen) => {
+      await retryAfterFailure();
+      if (reopen) reopenPanel();
+      expect(editors()).toHaveLength(0);
+      expect(screen.getByText('N3')).toBeInTheDocument();
+      expect(screen.queryByText('N2')).toBeNull();
+      expectLocked();
+
+      await pending[1].succeed();
+      clickOutside();
+      if (reopen) reopenPanel();
+      clickOutside();
+      await act(async () => {});
+      expect(editors()).toHaveLength(0);
+      expect(pending).toHaveLength(2);
+      expect(bookmarks[0].note).toBe('N3');
+      expect(await screen.findByText('N3')).toBeInTheDocument();
+    });
+
+  test.each([['그대로 두면', false], ['패널을 닫았다 열면', true]])(
+    '다시 저장한 것도 실패했을 때 %s 마지막 내용이 남고, 취소하면 서버의 값으로 돌아간다', async (_name, reopen) => {
+      await retryAfterFailure();
+      if (reopen) reopenPanel();
+      await pending[1].fail();
+      expect(editors()).toHaveLength(1);
+      fireEvent.keyDown(screen.getByDisplayValue('N3'), { key: 'Escape' });
+
+      reopenPanel();
+      expect(editors()).toHaveLength(0);
+      expect(screen.getByText('note 1')).toBeInTheDocument();
+      startEdit();
+      expect(screen.getByDisplayValue('note 1')).toHaveFocus();
+      clickOutside();
+      expect(pending).toHaveLength(2);
+    });
+
+  test('첫 저장 중 패널을 다시 열고 실패하면 바꾼 태그까지 남아 함께 저장된다', async () => {
+    await openPanel();
+    startEdit();
+    fireEvent.click(screen.getAllByText('#b tag')[0]);
+    type(screen.getByPlaceholderText('tags (comma separated)...'), 'new tag');
+    clickOutside();
+    await waitFor(() => expect(pending).toHaveLength(1));
+    reopenPanel();
+    expectLocked();
+    await pending[0].fail();
+    await saveNote('note 1', 'fixed note');
+    expect(pending[1].body).toMatchObject({ note: 'fixed note', tags: 'new tag' });
+  });
+
+  test('패널을 닫은 사이에 성공하거나 실패해도 다시 열면 그 결과가 보인다', async () => {
+    await openPanel();
+    startEdit();
+    await saveNote('note 1', 'A');
+    act(() => useUIStore.setState({ rightPanelOpen: false }));
+    await pending[0].succeed();
+    act(() => useUIStore.setState({ rightPanelOpen: true }));
+    expect(await screen.findByText('A')).toBeInTheDocument();
+    expect(editors()).toHaveLength(0);
+
+    startEdit();
+    await saveNote('A', 'B');
+    act(() => useUIStore.setState({ rightPanelOpen: false }));
+    await pending[1].fail();
+    act(() => useUIStore.setState({ rightPanelOpen: true }));
+    expect(screen.getByDisplayValue('B')).toBeInTheDocument();
+  });
+
+  test('목록이 새로 조회되기 전에 다시 편집하면 방금 저장한 값에서 시작하고, 원래 값으로 되돌려도 저장한다', async () => {
+    await openPanel();
+    const respond = api.getMockImplementation()!;
+    api.mockImplementation((path: string, init?: { method?: string }) =>
+      path.startsWith('/api/bookmarks') && !init?.method ? new Promise(() => {}) : respond(path, init));
+    startEdit();
+    fireEvent.click(screen.getAllByText('#b tag')[0]);
+    type(screen.getByPlaceholderText('tags (comma separated)...'), 'x');
+    await saveNote('note 1', 'A');
+    await pending[0].succeed();
+    reopenPanel();
+    startEdit();
+    fireEvent.click(screen.getByText('#x'));
+    type(screen.getByPlaceholderText('tags (comma separated)...'), 'b tag, a');
+    await saveNote('A', 'note 1');
+    expect(pending[1].body).toMatchObject({ note: 'note 1', tags: 'b tag, a' });
+  });
+
+  test('저장 중 다른 링크를 편집하면 앞 저장이 실패해도 쓰던 칸의 커서와 내용이 그대로다', async () => {
+    await openPanel();
+    startEdit(0);
+    await saveNote('note 1', 'first');
+    startEdit(1);
+    const second = screen.getByDisplayValue('note 2');
+    expect(second).toHaveFocus();
+    type(second, 'typing');
+    await pending[0].fail();
+    expect(second).toHaveFocus();
+    expect(second).toHaveValue('typing');
+    expect(screen.getByDisplayValue('first')).toBeInTheDocument();
+    expect(pending).toHaveLength(1);
+
+    // 바깥을 누르면 두 링크가 각자의 내용으로 한 번씩 저장된다
+    clickOutside();
+    await waitFor(() => expect(pending).toHaveLength(3));
+    expect(pending.slice(1).map(({ id, body }) => [id, body.note])).toEqual([[1, 'first'], [2, 'typing']]);
+    await pending[1].succeed();
+    await pending[2].succeed();
+    clickOutside();
+    expect(editors()).toHaveLength(0);
+    expect(bookmarks.slice(0, 2).map((b) => b.note)).toEqual(['first', 'typing']);
+    expect(pending).toHaveLength(3);
+  });
 });
 
 test('삭제에 실패하면 알리고 링크를 남긴다', async () => {
