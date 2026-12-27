@@ -31,6 +31,13 @@ describe('토스트 45자 이하 (단위 ③)', () => {
     'folder.createFailed': enMessages.folder.createFailed,
     'folder.createUncertain': enMessages.folder.createUncertain,
     'folder.createUnverified': enMessages.folder.createUnverified,
+    'linkPanel.alreadySaved': enMessages.linkPanel.alreadySaved,
+    'linkPanel.saveFailed': enMessages.linkPanel.saveFailed,
+    'linkPanel.analyzeFailed': enMessages.linkPanel.analyzeFailed,
+    'linkPanel.titleFetchFailed': enMessages.linkPanel.titleFetchFailed,
+    'linkPanel.tagFailed': enMessages.linkPanel.tagFailed,
+    'linkPanel.updateFailed': enMessages.linkPanel.updateFailed,
+    'linkPanel.deleteFailed': enMessages.linkPanel.deleteFailed,
   };
 
   test.each(Object.entries(toastMessages))('%s', (_key, message) => {

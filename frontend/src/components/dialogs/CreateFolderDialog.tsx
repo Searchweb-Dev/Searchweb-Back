@@ -8,6 +8,7 @@ import { useCreateFolder } from '@/lib/api/folderApi';
 import { useAuthStore } from '@/lib/store/authStore';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/lib/api/fetchClient';
+import { showFailureToast } from '@/lib/api/failureToast';
 import { showToast } from '@/lib/store/toastStore';
 
 const COLORS = [
@@ -43,6 +44,7 @@ export function CreateFolderDialog() {
   // that do not call Radix onOpenChange. Failed submissions leave open unchanged.
   if (previousOpen !== createFolderDialogOpen) {
     setPreviousOpen(createFolderDialogOpen);
+    setFolderName('');
     setIsPinned(false);
   }
   const memberId = useAuthStore((s) => s.member?.memberId);
@@ -70,13 +72,11 @@ export function CreateFolderDialog() {
         // 성공 시 후처리
         onSuccess: () => {
           toggleCreateFolderDialog(false); // 창 닫기
-          setFolderName('');               // 입력값 초기화
-          setIsPinned(false);
         },
         // 실패 시 성공 표시 금지: 다이얼로그 유지 + 에러 토스트 (AC-01c/12a)
         onError: async (error) => {
           if (error instanceof ApiError) {
-            showToast(tRef.current('createFailed'), 'error');
+            showFailureToast(error, tRef.current('createFailed'));
           } else {
             // 결과 불명확: 계정별 목록·pinned 재조회가 완료된 뒤 확인 요청 (AC-12b).
             setIsVerifying(true);
@@ -95,7 +95,7 @@ export function CreateFolderDialog() {
   };
 
   return (
-    <Dialog open={createFolderDialogOpen} onOpenChange={(open) => { if (!open) setIsPinned(false); toggleCreateFolderDialog(open); }}>
+    <Dialog open={createFolderDialogOpen} onOpenChange={toggleCreateFolderDialog}>
       <DialogContent className="max-tablet-lg:!top-auto max-tablet-lg:!bottom-0 max-tablet-lg:!translate-y-0 max-sm:!max-w-full sm:max-w-md max-tablet-lg:max-w-md max-sm:px-0 sm:px-4 max-tablet-lg:px-4 max-tablet-lg:!rounded-t-3xl max-sm:!rounded-b-none sm:rounded-[16px] max-tablet-lg:rounded-[16px] max-tablet-lg:border-x-0 max-tablet-lg:border-b-0 max-tablet-lg:pb-8 tablet-lg:max-w-md bg-white dark:bg-[#0a0a0b] tablet-lg:rounded-[16px] shadow-2xl p-0 overflow-hidden border border-gray-100 dark:border-white/[0.08] !gap-0 [&>button]:hidden max-tablet-lg:data-[state=open]:!slide-in-from-bottom-full max-tablet-lg:data-[state=closed]:!slide-out-to-bottom-full max-tablet-lg:data-[state=open]:!zoom-in-100 max-tablet-lg:data-[state=closed]:!zoom-out-100 duration-300">
         
         {/* Mobile Drag Handle Indicator */}

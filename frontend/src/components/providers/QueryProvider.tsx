@@ -14,7 +14,7 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
             retry: 1,             // 요청 실패 시 1회 재시도
           },
           mutations: {
-            onError: (error: unknown) => {
+            onError: (error: unknown, _variables: unknown, _result: unknown, context) => {
               // 1. 보안을 위해 오직 '개발 환경(development)'에서만 상세한 에러 정보 출력
               if (process.env.NODE_ENV === 'development') {
                 if (error instanceof ApiError) {
@@ -33,7 +33,12 @@ export function QueryProvider({ children }: { children: React.ReactNode }) {
                 return;
               }
 
-              // 3. 그 외 백엔드가 내려준 사용자용 메시지가 있으면 안내한다.
+              // 3. 화면이 직접 안내하는 mutation(HANDLES_OWN_ERROR)은 알림창을 띄우지 않는다.
+              if (context.meta?.handlesOwnError) {
+                return;
+              }
+
+              // 4. 그 외 백엔드가 내려준 사용자용 메시지가 있으면 안내한다.
               alert(getApiErrorMessage(error));
             },
           },

@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchClient } from './fetchClient';
+import { HANDLES_OWN_ERROR } from './failureToast';
 import type { TagResponse, CreateTagRequest } from '@/lib/types/tag';
 
 
@@ -48,6 +49,7 @@ export function useCreateTag() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: createTag,
+    meta: HANDLES_OWN_ERROR,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tags'] });
     },

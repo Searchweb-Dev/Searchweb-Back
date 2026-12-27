@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { fetchClient } from './fetchClient';
+import { HANDLES_OWN_ERROR } from './failureToast';
 import type { LinkAnalysisResponse } from '@/lib/types/linkAnalysis';
 import type { AppLocale } from '@/i18n/config';
 import { getActiveLocale } from '@/i18n/localeStore';
@@ -21,5 +22,6 @@ export async function analyzeLink(url: string, language: AppLocale = getActiveLo
 export function useAnalyzeLink() {
   return useMutation({
     mutationFn: (url: string) => analyzeLink(url),
+    meta: HANDLES_OWN_ERROR,
   });
 }

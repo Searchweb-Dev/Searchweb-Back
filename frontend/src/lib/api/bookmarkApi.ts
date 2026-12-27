@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
 import { fetchClient } from './fetchClient';
 import { invalidateOwnCalendar } from './calendarApi';
+import { HANDLES_OWN_ERROR } from './failureToast';
 import type {
   BookmarkResponse,
   BookmarkSearchResponse,
@@ -180,6 +181,7 @@ export function useCreateBookmark() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: createBookmark,
+    meta: HANDLES_OWN_ERROR,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
       queryClient.invalidateQueries({ queryKey: ['folders'] });
@@ -196,6 +198,7 @@ export function useUpdateBookmark() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: updateBookmark,
+    meta: HANDLES_OWN_ERROR,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
       queryClient.invalidateQueries({ queryKey: ['tags'] });
@@ -211,6 +214,7 @@ export function useDeleteBookmark() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: deleteBookmark,
+    meta: HANDLES_OWN_ERROR,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookmarks'] });
       queryClient.invalidateQueries({ queryKey: ['tags'] });
@@ -248,5 +252,6 @@ export function useRecordBookmarkView() {
 export function useAnalyzeUrl() {
   return useMutation({
     mutationFn: analyzeUrl,
+    meta: HANDLES_OWN_ERROR,
   });
 }

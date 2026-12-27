@@ -322,11 +322,11 @@ describe('고정·해제 토스트와 상태 문구 (AC-04a)', () => {
 });
 
 describe('토스트 상자 최대 폭 (D-15, 명세 5.2절)', () => {
-  test('바깥 묶음에 w-max·max-w-[min(420px,calc(100vw-32px))], 위치 클래스는 그대로', () => {
+  test('바깥 묶음에 w-max·max-w-[min(420px,calc(100vw-32px))], 위쪽 가운데', () => {
     useToastStore.setState({ toasts: [{ id: 1, message: "Couldn't create the folder. Please try again.", kind: 'error' }] as never });
     render(<Toaster />);
     const wrapper = screen.getByTestId('toast').parentElement as HTMLElement;
-    expect(wrapper).toHaveClass('fixed', 'bottom-4', 'left-1/2', '-translate-x-1/2', 'z-[100]', 'flex', 'flex-col', 'gap-2', 'w-max', 'max-w-[min(420px,calc(100vw-32px))]');
+    expect(wrapper).toHaveClass('fixed', 'top-4', 'left-1/2', '-translate-x-1/2', 'z-toast', 'flex', 'flex-col', 'gap-2', 'w-max', 'max-w-[min(420px,calc(100vw-32px))]');
   });
 });
 

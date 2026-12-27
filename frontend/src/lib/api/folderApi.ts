@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchClient } from './fetchClient';
+import { HANDLES_OWN_ERROR } from './failureToast';
 import type { FolderResponse, CreateFolderRequest, UpdateFolderRequest, MoveFolderRequest } from '@/lib/types/folder';
 
 
@@ -109,6 +110,7 @@ export function useCreateFolder() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: createFolder,
+    meta: HANDLES_OWN_ERROR,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['folders'] });
     },

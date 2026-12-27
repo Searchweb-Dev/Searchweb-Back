@@ -1,5 +1,17 @@
 {
   "moveFolder": "폴더 이동",
   "count": "{count} Links",
-  "moveCount": "{count} items"
+  "moveCount": "{count} items",
+  "saved": "링크를 저장했습니다.",
+  "alreadySaved": "같은 폴더에 이미 있는 링크입니다. 입력한 내용은 그대로 두었습니다.",
+  "saveFailed": "링크를 저장하지 못했습니다. 다시 시도해 주세요.",
+  "analyzeFailed": "AI 분석에 실패했습니다. 다시 시도해 주세요.",
+  "titleFetchFailed": "제목을 가져오지 못했습니다. 직접 입력해 주세요.",
+  "tagFailed": "태그를 만들지 못했습니다. 다시 시도해 주세요.",
+  "updateFailed": "수정한 내용을 저장하지 못했습니다. 다시 시도해 주세요.",
+  "deleteFailed": "링크를 삭제하지 못했습니다. 다시 시도해 주세요.",
+  "bulkMoved": "링크 {count}개를 옮겼습니다.",
+  "bulkMovePartial": "{succeeded}개는 옮겼고 {failed}개는 옮기지 못했습니다.",
+  "bulkDeleted": "링크 {count}개를 삭제했습니다.",
+  "bulkDeletePartial": "{succeeded}개는 삭제했고 {failed}개는 삭제하지 못했습니다."
 }
