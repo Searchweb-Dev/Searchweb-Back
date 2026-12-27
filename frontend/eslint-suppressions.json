@@ -14,14 +14,6 @@
       "count": 2
     }
   },
-  "src/components/my-links/RightPanel.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "react-hooks/immutability": {
-      "count": 3
-    }
-  },
   "src/components/providers/AgentationProvider.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
