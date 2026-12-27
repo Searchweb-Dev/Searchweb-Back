@@ -92,6 +92,7 @@ public final class LinkUrlNormalizer {
         try {
             URI uri = new URI(canonical);
             return uri.getHost() != null
+                    && uri.getPath().indexOf('\uFFFD') < 0 // UTF-8 이 아닌 바이트는 모두 이 글자로 바뀌어 구분되지 않는다
                     && legacyNormalize(url).equals(uri.getScheme() + "://" + uri.getRawAuthority() + uri.getPath())
                     && uri.getRawQuery() == null && uri.getRawFragment() == null;
         } catch (URISyntaxException e) {
