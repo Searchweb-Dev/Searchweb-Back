@@ -96,15 +96,17 @@ test('clicks are swallowed while cards are moving and work again after the move 
   expect(onClick).toHaveBeenCalledTimes(1);
 });
 
-test('blocking is limited to non-editable targets inside the animated root', async () => {
+test('blocking is limited to non-editable targets inside the moving cards', async () => {
   const outside = jest.fn();
   const typed = jest.fn();
+  const filter = jest.fn();
   function WithControls({ items }: { items: Item[] }) {
     const root = useRef<HTMLDivElement>(null);
     useFlipLayout(root);
     return <>
       <div ref={root} data-flip-root="">
         <input aria-label="search" onKeyDown={event => typed(event.key)} />
+        <button type="button" onClick={filter}>filter</button>
         <div>{items.filter(i => i.list === 'P').map(i => <div key={i.id} data-flip-id={i.id} data-flip-list="P"><button type="button">{i.id}</button></div>)}</div>
         <div>{items.filter(i => i.list === 'MF').map(i => <div key={i.id} data-flip-id={i.id} data-flip-list="MF"><button type="button">{`open ${i.id}`}</button></div>)}</div>
       </div>
@@ -113,6 +115,9 @@ test('blocking is limited to non-editable targets inside the animated root', asy
   }
   const { rerender, getByText, getByLabelText } = render(<WithControls items={before} />);
   rerender(<WithControls items={pinnedB} />);
+  // Filters share the root with the cards but do not move, so they respond right away.
+  fireEvent.click(getByText('filter'));
+  expect(filter).toHaveBeenCalledTimes(1);
   // Cards inside the root are still blocked while moving.
   expect(fireEvent.keyDown(getByText('open a'), { key: 'Enter' })).toBe(false);
   // Controls outside the root (dialogs, toasts) and editable fields inside it keep working.

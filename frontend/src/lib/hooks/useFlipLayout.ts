@@ -35,12 +35,12 @@ const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditabl
 
 /**
  * Activation blocker for a moving root: only clicks / Enter / Space aimed at non-editable targets
- * inside `root` are cancelled. Typing in the search field and controls outside the root
- * (dialogs, toasts) keep working while cards travel.
+ * inside its cards (`data-flip-id`) are cancelled. Filters, sorting and search in the same root and
+ * controls outside it (dialogs, toasts) stay in place, so they keep working while cards travel.
  */
 const makeSwallow = (root: HTMLElement) => (event: Event) => {
   const target = event.target;
-  if (!(target instanceof Element) || !root.contains(target) || target.closest(EDITABLE)) return;
+  if (!(target instanceof Element) || !root.contains(target) || !target.closest('[data-flip-id]') || target.closest(EDITABLE)) return;
   if (event instanceof KeyboardEvent && event.key !== 'Enter' && event.key !== ' ') return;
   event.preventDefault();
   event.stopImmediatePropagation();
