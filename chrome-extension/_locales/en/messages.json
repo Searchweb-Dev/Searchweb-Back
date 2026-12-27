@@ -35,6 +35,12 @@
   "login_heading": {
     "message": "Log in"
   },
+  "retry_heading": {
+    "message": "Can't reach the server"
+  },
+  "retry_description": {
+    "message": "You're still logged in. Please try again in a moment."
+  },
   "label_title": {
     "message": "Title"
   },
@@ -86,8 +92,14 @@
   "button_delete": {
     "message": "Delete"
   },
+  "button_delete_confirm": {
+    "message": "Delete it"
+  },
   "button_logout": {
     "message": "Log out"
+  },
+  "button_retry": {
+    "message": "Try again"
   },
   "button_save": {
     "message": "Save"
@@ -140,6 +152,9 @@
   "status_already_saved": {
     "message": "This link is already saved."
   },
+  "status_already_saved_press_again": {
+    "message": "This link is already saved. Press Done again to save your changes."
+  },
   "status_suffix_folder_refresh": {
     "message": "The folder list will refresh next time."
   },
@@ -155,6 +170,9 @@
   "status_deleting": {
     "message": "Deleting..."
   },
+  "status_delete_confirm": {
+    "message": "You saved this link earlier. Press again to delete it."
+  },
   "status_deleted": {
     "message": "Deleted."
   },
@@ -166,6 +184,9 @@
   },
   "status_login_required": {
     "message": "Please log in."
+  },
+  "status_connecting": {
+    "message": "Connecting..."
   },
   "status_settings_saving": {
     "message": "Saving settings..."
@@ -194,6 +215,12 @@
   "error_token_refresh_failed": {
     "message": "Your session has expired. Please log in again."
   },
+  "error_server_unavailable": {
+    "message": "Can't reach the server. Please try again in a moment."
+  },
+  "error_folder_has_link": {
+    "message": "That folder already has this link."
+  },
   "error_auth_code_missing": {
     "message": "The login response had no authorization code."
   },
@@ -218,6 +245,15 @@
   "error_C001": {
     "message": "Please log in to continue."
   },
+  "error_C002": {
+    "message": "Please check your input and try again."
+  },
+  "error_C003": {
+    "message": "We couldn't find what you requested."
+  },
+  "error_C004": {
+    "message": "This request isn't supported."
+  },
   "error_C006": {
     "message": "Something went wrong on our side. Please try again."
   },
@@ -241,6 +277,9 @@
   },
   "error_A007": {
     "message": "This login method isn't supported."
+  },
+  "error_A008": {
+    "message": "This account has been restricted."
   },
   "error_A500": {
     "message": "We couldn't log you in. Please try again."
@@ -290,8 +329,20 @@
   "error_B004": {
     "message": "Please choose a valid folder."
   },
+  "error_B005": {
+    "message": "Titles can be up to 255 characters."
+  },
   "error_T001": {
     "message": "Tag not found."
+  },
+  "error_T002": {
+    "message": "You don't have permission to access this tag."
+  },
+  "error_T003": {
+    "message": "Tags can be up to 50 characters."
+  },
+  "error_T004": {
+    "message": "This tag name is already in use."
   },
   "error_LA001": {
     "message": "Please enter a valid URL."

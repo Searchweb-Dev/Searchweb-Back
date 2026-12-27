@@ -123,10 +123,10 @@ test("folderDisplayName: 미분류는 en Unsorted, ko 저장 이름, 일반 폴�
   assert.equal(i18n.folderDisplayName(null), "미분류");
 });
 
-test("describeError en: 부록 A 34개 code → 웹과 같은 영어 문구, 한글 0(AC-11d·AC-07a)", async () => {
+test("describeError en: 부록 A 42개 code → 웹과 같은 영어 문구, 한글 0(AC-11d·AC-07a)", async () => {
   const { describeError } = await import("../src/shared/errors.js");
   env.useLocale("en");
-  assert.equal(SERVER_CODES.length, 34);
+  assert.equal(SERVER_CODES.length, 42);
   for (const code of SERVER_CODES) {
     const error = new api.ApiError(400, "서버 한국어 문구", code);
     const text = describeError(error);

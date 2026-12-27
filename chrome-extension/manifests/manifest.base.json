@@ -4,7 +4,7 @@
   "short_name": "Relink",
   "description": "__MSG_ext_description__",
   "default_locale": "ko",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minimum_chrome_version": "114",
   "action": {
     "default_title": "__MSG_ext_action_title__",
