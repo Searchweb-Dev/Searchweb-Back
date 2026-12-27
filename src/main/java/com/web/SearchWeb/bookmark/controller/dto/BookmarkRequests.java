@@ -2,10 +2,14 @@ package com.web.SearchWeb.bookmark.controller.dto;
 
 import com.web.SearchWeb.bookmark.service.command.BookmarkFolderTarget;
 import com.web.SearchWeb.bookmark.service.command.BookmarkSearchCommand;
+import com.web.SearchWeb.bookmark.service.command.BookmarkUpdateCommand;
 import com.web.SearchWeb.bookmark.support.TitleQueryNormalizer;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -20,9 +24,12 @@ public class BookmarkRequests {
     @NoArgsConstructor
     @AllArgsConstructor
     public static class CreateDto {
+        @NotBlank
         private String displayTitle;
+        @NotBlank
         private String url;
         private String note;
+        @Max(Integer.MAX_VALUE)
         private Long primaryCategoryId;
         private String tags;
 
@@ -100,14 +107,37 @@ public class BookmarkRequests {
         }
     }
 
+    /**
+     * 북마크 수정 요청. 보내지 않은 항목은 기존 값을 유지한다.
+     * 메모와 분류는 null 을 보내면 비운다는 뜻이라, setter 로 "보냈는지"를 함께 기록한다.
+     */
     @Getter
     @NoArgsConstructor
-    @AllArgsConstructor
     public static class UpdateDto {
         private Long memberFolderId;
         private String displayTitle;
         private String note;
+        @Max(Integer.MAX_VALUE)
         private Long primaryCategoryId;
         private String tags;
+        @Getter(AccessLevel.NONE)
+        private boolean noteSent;
+        @Getter(AccessLevel.NONE)
+        private boolean categorySent;
+
+        public void setNote(String note) {
+            this.note = note;
+            this.noteSent = true;
+        }
+
+        public void setPrimaryCategoryId(Long primaryCategoryId) {
+            this.primaryCategoryId = primaryCategoryId;
+            this.categorySent = true;
+        }
+
+        public BookmarkUpdateCommand toCommand() {
+            return new BookmarkUpdateCommand(memberFolderId, displayTitle, noteSent, note,
+                    categorySent, primaryCategoryId, tags);
+        }
     }
 }

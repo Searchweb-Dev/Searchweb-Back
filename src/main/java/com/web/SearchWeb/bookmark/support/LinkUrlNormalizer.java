@@ -1,6 +1,7 @@
 package com.web.SearchWeb.bookmark.support;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -21,6 +22,8 @@ public final class LinkUrlNormalizer {
     private static final Pattern HIERARCHICAL = Pattern.compile("^([a-zA-Z][a-zA-Z0-9+.-]*)://(.*)$", Pattern.DOTALL);
     /** mailto: 처럼 // 가 없는 스킴. host:8080 은 스킴으로 보지 않는다. */
     private static final Pattern OPAQUE = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*:(?!\\d).*$", Pattern.DOTALL);
+
+    private static final Pattern PERCENT_ENCODED = Pattern.compile("%([0-9a-fA-F]{2})");
 
     private LinkUrlNormalizer() {
     }
@@ -71,6 +74,28 @@ public final class LinkUrlNormalizer {
             return scheme + "://" + host + path + (query.isEmpty() ? "" : "?" + query);
         } catch (Exception e) {
             return url.trim();
+        }
+    }
+
+    /**
+     * 표준 주소와 예전 기준의 주소가 경로의 퍼센트 인코딩만 다른지 여부.
+     * 쿼리·포트·프래그먼트가 있거나, 디코딩하면 뜻이 달라지는 문자(%2F, %3F 등)가 있으면 false 다.
+     */
+    public static boolean differsOnlyByPathEncoding(String url) {
+        String canonical = normalize(url);
+        Matcher m = PERCENT_ENCODED.matcher(canonical);
+        while (m.find()) {
+            char c = (char) Integer.parseInt(m.group(1), 16);
+            boolean safe = c >= 0x80 || c == ' ' || "-._~".indexOf(c) >= 0 || (c < 0x80 && Character.isLetterOrDigit(c));
+            if (!safe) return false;
+        }
+        try {
+            URI uri = new URI(canonical);
+            return uri.getHost() != null
+                    && legacyNormalize(url).equals(uri.getScheme() + "://" + uri.getRawAuthority() + uri.getPath())
+                    && uri.getRawQuery() == null && uri.getRawFragment() == null;
+        } catch (URISyntaxException e) {
+            return false;
         }
     }
 

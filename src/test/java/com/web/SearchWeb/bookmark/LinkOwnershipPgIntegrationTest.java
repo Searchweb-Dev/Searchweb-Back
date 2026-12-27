@@ -283,6 +283,23 @@ class LinkOwnershipPgIntegrationTest {
         assertThat(openedUrl(a, old)).isEqualTo("https://l.test/p?id=1");
     }
 
+    /** 함께 쓰던 예전 링크도 경로의 인코딩만 다르면 다시 저장할 때 하나 더 생기지 않는다. (C4) */
+    @Test
+    void sharedLegacyLinkWithEncodedPathIsReused() throws Exception {
+        String url = "https://l.test/%ED%95%9C%EA%B8%80";
+        long shared = legacyLink(a, "https://l.test/한글", url, "l.test");
+        long old = legacySave(b, folderB, shared);
+        JsonNode again = save(b, folderB, url);
+        assertThat(again.get("created").asBoolean()).isFalse();
+        assertThat(again.get("bookmarkId").asLong()).isEqualTo(old);
+
+        // 쿼리가 있거나 디코딩하면 뜻이 달라지는 주소는 다른 링크다
+        saveNew(b, folderB, url + "?id=1");
+        long slash = legacyLink(a, "https://l.test/x/y", "https://l.test/x/y", "l.test");
+        legacySave(b, folderB, slash);
+        saveNew(b, folderB, "https://l.test/x%2Fy");
+    }
+
     @Test
     void originalAddressIsReturnedOnlyToItsCreator() throws Exception {
         assertSeparate("https://l.test/p?token=aaa", "https://l.test/p?token=bbb", "https://l.test/p?token=bbb");
@@ -342,6 +359,133 @@ class LinkOwnershipPgIntegrationTest {
         expect(200, a, HttpMethod.DELETE, "/api/tags/" + tag, null);
         expect(404, a, HttpMethod.GET, "/api/tags/" + tag, null);
         expect(200, a, HttpMethod.DELETE, "/api/tags/" + tag, null);
+    }
+
+    /** 이미 있는 이름은 그 태그를 돌려주고, 지운 태그는 링크를 남긴 채 연결만 풀며, 같은 이름을 다시 만들면 되살린다. (C14) */
+    @Test
+    void usedTagCanBeDeletedAndRevived() throws Exception {
+        long bookmark = saveNew(a, folderA, "https://l.test/a"); // 태그 one
+        long tag = jdbc.queryForObject("SELECT member_tag_id FROM member_tag", Long.class);
+        Map<String, Object> create = Map.of("ownerMemberId", a, "tagName", " one ");
+        assertThat(data(a, HttpMethod.POST, "/api/tags", create).asLong()).isEqualTo(tag);
+
+        expect(200, a, HttpMethod.DELETE, "/api/tags/" + tag, null);
+        assertThat(row(bookmark)).isEqualTo("t|" + folderA + "|t");
+        assertThat(data(a, HttpMethod.GET, "/api/tags/owners/" + a, null)).isEmpty();
+        expect(404, a, HttpMethod.GET, "/api/tags/" + tag, null);
+        expect(404, a, HttpMethod.PUT, "/api/tags/" + tag, Map.of("tagName", "x"));
+
+        assertThat(data(a, HttpMethod.POST, "/api/tags", create).asLong()).isEqualTo(tag);
+        assertThat(data(a, HttpMethod.GET, "/api/tags/owners/" + a, null)).hasSize(1);
+        assertThat(row(bookmark)).as("되살려도 예전 연결은 돌아오지 않는다").isEqualTo("t|" + folderA + "|t");
+
+        long other = data(a, HttpMethod.POST, "/api/tags", Map.of("ownerMemberId", a, "tagName", "other")).asLong();
+        expectError(409, "T004", HttpMethod.PUT, "/api/tags/" + other, Map.of("tagName", "one"));
+        expect(200, a, HttpMethod.PUT, "/api/tags/" + other, Map.of("tagName", "other"));
+    }
+
+    /** 태그는 쉼표로만 나눈다. (C10) */
+    @Test
+    void tagWithSpaceStaysOneAndSurvivesOtherEdits() throws Exception {
+        long bookmark = data(a, HttpMethod.POST, "/api/bookmarks", Map.of("displayTitle", "t", "url", "https://l.test/a",
+                "tags", "machine learning, 머신 러닝,, machine learning ",
+                "folderTarget", Map.of("type", "EXISTING", "memberFolderId", folderA))).get("bookmarkId").asLong();
+        assertThat(tagsOf(bookmark)).containsExactlyInAnyOrder("machine learning", "머신 러닝");
+        String path = "/api/bookmarks/" + bookmark;
+        expect(200, a, HttpMethod.PUT, path, Map.of("note", "n"));
+        assertThat(tagsOf(bookmark)).containsExactlyInAnyOrder("machine learning", "머신 러닝");
+        expect(200, a, HttpMethod.PUT, path, Map.of("tags", "machine learning, new one"));
+        assertThat(tagsOf(bookmark)).containsExactlyInAnyOrder("machine learning", "new one");
+        expect(200, a, HttpMethod.PUT, path, Map.of("tags", ""));
+        assertThat(tagsOf(bookmark)).isEmpty();
+    }
+
+    private java.util.List<String> tagsOf(long bookmarkId) throws Exception {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        data(a, HttpMethod.GET, "/api/bookmarks/" + bookmarkId, null).get("tags").forEach(t -> names.add(t.asText()));
+        return names;
+    }
+
+    // ---------- 수정 요청과 입력 오류 ----------
+
+    /** 보내지 않은 항목은 그대로 두고, null 로 보낸 메모와 분류는 비운다. (C2) */
+    @Test
+    void updateKeepsFieldsThatWereNotSent() throws Exception {
+        long bookmark = saveNew(a, folderA, "https://l.test/a");
+        String path = "/api/bookmarks/" + bookmark;
+        expect(200, a, HttpMethod.PUT, path, Map.of("note", "memo", "primaryCategoryId", 1));
+        expect(200, a, HttpMethod.PUT, path, Map.of("displayTitle", "new"));
+        assertThat(row(bookmark)).isEqualTo("new|memo|" + folderA + "|t|one");
+        assertThat(category(bookmark)).isEqualTo(1);
+        expect(200, a, HttpMethod.PUT, "/myPage/" + a + "/bookmark/" + bookmark, Map.of("displayTitle", "newer"));
+        assertThat(row(bookmark)).isEqualTo("newer|memo|" + folderA + "|t|one");
+
+        Map<String, Object> clear = new HashMap<>();
+        clear.put("note", null);
+        clear.put("primaryCategoryId", null);
+        expect(200, a, HttpMethod.PUT, path, clear);
+        assertThat(row(bookmark)).isEqualTo("newer|" + folderA + "|t|one");
+        assertThat(category(bookmark)).isNull();
+    }
+
+    private Integer category(long bookmarkId) {
+        return jdbc.queryForObject("SELECT primary_category_id FROM member_saved_link WHERE member_saved_link_id = ?", Integer.class, bookmarkId);
+    }
+
+    /** 잘못된 입력은 400, 없는 주소는 404, 허용되지 않은 메서드는 405 이고 아무것도 저장되지 않는다. (C16) */
+    @Test
+    void invalidInputIsNot500() throws Exception {
+        long bookmark = saveNew(a, folderA, "https://l.test/a");
+        String path = "/api/bookmarks/" + bookmark;
+        String before = row(bookmark);
+        String title256 = "가".repeat(256);
+        String tag51 = "가".repeat(51);
+
+        expectError(400, "B005", HttpMethod.POST, "/api/bookmarks", create("https://l.test/x", title256, null));
+        expectError(400, "T003", HttpMethod.POST, "/api/bookmarks", create("https://l.test/x", "t", "ok, " + tag51));
+        expectError(400, "C002", HttpMethod.POST, "/api/bookmarks", create(null, "t", null));
+        expectError(400, "C002", HttpMethod.POST, "/api/bookmarks", create("https://l.test/x", null, null));
+        expectError(400, "C002", HttpMethod.POST, "/api/bookmarks", create("https://l.test/x", " ", null));
+        expectError(400, "C002", HttpMethod.POST, "/api/bookmarks", Map.of("displayTitle", "t", "url", "https://l.test/x"));
+        expectError(400, "C002", HttpMethod.POST, "/api/bookmarks", "not an object");
+        expectError(400, "B005", HttpMethod.PUT, path, Map.of("displayTitle", title256));
+        expectError(400, "T003", HttpMethod.PUT, path, Map.of("displayTitle", "x", "tags", tag51));
+        expectError(400, "C002", HttpMethod.PUT, path, Map.of("displayTitle", " "));
+        expectError(400, "C002", HttpMethod.PUT, path, Map.of("primaryCategoryId", 3_000_000_000L));
+        expectError(400, "T003", HttpMethod.POST, "/api/tags", Map.of("ownerMemberId", a, "tagName", tag51));
+        expectError(400, "C002", HttpMethod.POST, "/api/tags", Map.of("ownerMemberId", a, "tagName", " "));
+        expectError(400, "C002", HttpMethod.GET, "/api/bookmarks/abc", null);
+        expectError(400, "C002", HttpMethod.GET, "/api/bookmarks?limit=abc", null);
+        expectError(400, "C002", HttpMethod.GET, "/api/bookmarks/check", null);
+        expectError(404, "C003", HttpMethod.GET, "/api/no-such-path", null);
+        ResponseEntity<String> notAllowed = expectError(405, "C004", HttpMethod.DELETE, "/api/bookmarks", null);
+        assertThat(notAllowed.getHeaders().getAllow()).contains(HttpMethod.GET, HttpMethod.POST);
+        assertThat(row(bookmark)).isEqualTo(before);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM member_saved_link", Long.class)).isEqualTo(1);
+
+        // 길이 한도까지는 저장된다
+        expect(201, a, HttpMethod.POST, "/api/bookmarks", create("https://l.test/x", "가".repeat(255), "가".repeat(50)));
+
+        // 같은 링크가 있는 폴더로 옮기면 이미 있다고 알려 준다
+        long second = folder(a, "둘째");
+        saveNew(a, second, "https://l.test/a");
+        expectError(409, "B001", HttpMethod.PUT, path, Map.of("memberFolderId", second));
+    }
+
+    private Map<String, Object> create(String url, String title, String tags) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("url", url);
+        m.put("displayTitle", title);
+        m.put("tags", tags);
+        m.put("folderTarget", Map.of("type", "EXISTING", "memberFolderId", folderA));
+        return m;
+    }
+
+    private ResponseEntity<String> expectError(int status, String code, HttpMethod method, String path, Object body) throws Exception {
+        ResponseEntity<String> res = call(a, method, path, body);
+        assertThat(res.getStatusCode().value()).as(method + " " + path + " " + res.getBody()).isEqualTo(status);
+        assertThat(om.readTree(res.getBody()).at("/error/code").asText()).as(path).isEqualTo(code);
+        return res;
     }
 
     // ---------- 서버가 접속하는 주소 ----------

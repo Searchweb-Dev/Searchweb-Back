@@ -9,6 +9,7 @@ import com.web.SearchWeb.config.common.ApiResponse;
 import com.web.SearchWeb.member.domain.Member;
 import com.web.SearchWeb.member.dto.MemberUpdateDto;
 import com.web.SearchWeb.member.service.MemberService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
@@ -128,16 +129,12 @@ public class MyPageController {
     public ResponseEntity<ApiResponse<Long>> updateBookmark(
             @PathVariable final Long memberId,
             @PathVariable final Long bookmarkId,
-            @RequestBody BookmarkRequests.UpdateDto request) {
+            @Valid @RequestBody BookmarkRequests.UpdateDto request) {
         
         Long updatedBookmarkId = bookmarkService.updateBookmark(
             memberId,
             bookmarkId,
-            request.getMemberFolderId(),
-            request.getDisplayTitle(),
-            request.getNote(),
-            request.getPrimaryCategoryId(),
-            request.getTags()
+            request.toCommand()
         );
         return ResponseEntity.ok(ApiResponse.success(updatedBookmarkId));
     }

@@ -5,6 +5,7 @@ import com.web.SearchWeb.bookmark.dao.BookmarkDao;
 import com.web.SearchWeb.bookmark.domain.Bookmark;
 import com.web.SearchWeb.bookmark.domain.Link;
 import com.web.SearchWeb.bookmark.service.command.BookmarkSearchCommand;
+import com.web.SearchWeb.bookmark.service.command.BookmarkUpdateCommand;
 import com.web.SearchWeb.bookmark.support.LinkUrlNormalizer;
 import com.web.SearchWeb.bookmark.service.command.BookmarkFolderTarget;
 import com.web.SearchWeb.bookmark.controller.dto.BookmarkCreateResponse;
@@ -12,7 +13,7 @@ import com.web.SearchWeb.bookmark.controller.dto.BookmarkCreateResponse;
 import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,18 +24,16 @@ import com.web.SearchWeb.config.exception.CommonErrorCode;
 import com.web.SearchWeb.bookmark.dto.MemberTagResultDto;
 import com.web.SearchWeb.folder.service.MemberFolderService;
 import com.web.SearchWeb.linkanalysis.service.LinkMetadataExtractor;
-import java.util.ArrayList;
+import com.web.SearchWeb.tag.support.TagNames;
 
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 @Service
 @Slf4j
 public class BookmarkServiceImpl implements BookmarkService {
 
     private static final int LINK_TEXT_MAX_LENGTH = 255; // link.title, link.domain 칸 길이
+    private static final int TITLE_MAX_LENGTH = 255; // member_saved_link.display_title 칸 길이
 
     private final BookmarkDao bookmarkDao;
     private final LinkMetadataExtractor linkMetadataExtractor;
@@ -55,7 +54,9 @@ public class BookmarkServiceImpl implements BookmarkService {
     @Transactional
     public BookmarkCreateResponse insertBookmark(Long memberId, String url, String displayTitle, String note,
                                                Long primaryCategoryId, String tags, BookmarkFolderTarget folderTarget) {
-        
+        validateTitle(displayTitle);
+        List<String> tagNames = tags == null ? List.of() : TagNames.parse(tags);
+
         // 요청으로 전달된 폴더 타겟을 바탕으로 실제 저장될 폴더 ID를 확정
         Long resolvedFolderId = resolveMemberFolderId(memberId, folderTarget);
 
@@ -90,9 +91,7 @@ public class BookmarkServiceImpl implements BookmarkService {
             throw BookmarkException.of(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
 
-        if (tags != null && !tags.isEmpty()) {
-            processAndCreateTags(bookmarkId, memberId, tags);
-        }
+        attachTags(bookmarkId, memberId, tagNames);
         return new BookmarkCreateResponse(bookmarkId, true, resolvedFolderId);
     }
 
@@ -151,50 +150,37 @@ public class BookmarkServiceImpl implements BookmarkService {
      */
     @Override
     @Transactional
-    public Long updateBookmark(Long memberId, Long bookmarkId, Long memberFolderId, String displayTitle,
-                               String note, Long primaryCategoryId, String tags) {
+    public Long updateBookmark(Long memberId, Long bookmarkId, BookmarkUpdateCommand command) {
         // 0. 소유자 확인: 자기 북마크를 자기 폴더로만 옮길 수 있다 (폴더 값이 없으면 기존 폴더 유지)
         validateBookmarkOwner(bookmarkId, memberId);
-        if (memberFolderId != null) {
-            memberFolderService.get(memberId, memberFolderId);
+        if (command.memberFolderId() != null) {
+            memberFolderService.get(memberId, command.memberFolderId());
         }
+        if (command.displayTitle() != null) {
+            validateTitle(command.displayTitle());
+        }
+        List<String> tagNames = command.tags() == null ? null : TagNames.parse(command.tags());
 
+        // 1. 북마크 기본 정보 수정
+        int result;
         try {
-            // 1. Entity 생성 (도메인 생성 로직을 서비스 계층으로 이동)
-            Bookmark bookmark = Bookmark.builder()
-                    .bookmarkId(bookmarkId)
-                    .memberFolderId(memberFolderId)
-                    .displayTitle(displayTitle)
-                    .note(note)
-                    .primaryCategoryId(primaryCategoryId)
-                    .createdByMemberId(memberId)
-                    .build();
-
-            // 2. 북마크 기본 정보 수정
-            int result = bookmarkDao.updateBookmark(bookmark);
-
-            if (result == 0) {
-                // 수정 실패 시 원인 파악 (404 vs 403)
-                validateBookmarkOwner(bookmarkId, memberId);
-                throw BookmarkException.of(BookmarkErrorCode.BOOKMARK_NOT_FOUND);
-            }
-
-            // 3. 태그 수정
-            if (tags != null) {
-                // 기존 태그 관계 삭제 (Soft Delete)
-                bookmarkDao.deleteBookmarkTags(bookmarkId, memberId);
-
-                // 새 태그 등록 및 관계 생성/재활성화 (빈 문자열이면 모든 태그 제거)
-                if (!tags.isBlank()) {
-                    processAndCreateTags(bookmarkId, memberId, tags);
-                }
-            }
-
-            return bookmarkId;
-        } catch (DataIntegrityViolationException e) {
-            log.error("북마크 수정 중 데이터 무결성 위반: bookmarkId={}, memberId={}", bookmarkId, memberId, e);
+            result = bookmarkDao.updateBookmark(memberId, bookmarkId, command);
+        } catch (DuplicateKeyException e) {
+            // 옮기려는 폴더에 같은 링크가 이미 있다
             throw BookmarkException.of(BookmarkErrorCode.DUPLICATE_BOOKMARK);
         }
+        if (result == 0) {
+            // 수정 실패 시 원인 파악 (404 vs 403)
+            validateBookmarkOwner(bookmarkId, memberId);
+            throw BookmarkException.of(BookmarkErrorCode.BOOKMARK_NOT_FOUND);
+        }
+
+        // 2. 태그 수정: 기존 연결을 지우고 보낸 태그만 다시 연결한다 (빈 문자열이면 모든 태그 제거)
+        if (tagNames != null) {
+            bookmarkDao.deleteBookmarkTags(bookmarkId, memberId);
+            attachTags(bookmarkId, memberId, tagNames);
+        }
+        return bookmarkId;
     }
 
 
@@ -307,6 +293,12 @@ public class BookmarkServiceImpl implements BookmarkService {
             if (legacyLink != null && isCreator(legacyLink, memberId) && hasSameOriginal(legacyLink, canonicalUrl)) {
                 return new LinkLookup(canonicalUrl, legacyLink);
             }
+            // 다른 회원이 만든 링크를 함께 쓰던 경우: 경로의 인코딩만 다르면 같은 주소이므로 이미 저장한 링크를 쓴다
+            if (legacyLink != null && LinkUrlNormalizer.differsOnlyByPathEncoding(url)
+                    && bookmarkDao.checkBookmarkExistsByUrl(memberId, legacyUrl) > 0
+                    && bookmarkDao.checkBookmarkExistsByUrl(memberId, canonicalUrl) == 0) {
+                return new LinkLookup(canonicalUrl, legacyLink);
+            }
         }
 
         // 2. 새 기준으로 찾는다
@@ -349,40 +341,22 @@ public class BookmarkServiceImpl implements BookmarkService {
         return linkMetadataExtractor.extract(url).getTitle();
     }
 
-    /**
-     * 태그 문자열 처리 및 저장
-     * @param bookmarkId 북마크 ID
-     * @param memberId 회원 ID
-     * @param tags 태그 문자열 (띄어쓰기 또는 콤마 구분)
-     */
-    private void processAndCreateTags(Long bookmarkId, Long memberId, String tags) {
-        if (tags == null || tags.isBlank()) return;
-    
-        // 1. 태그 파싱 및 중복 제거
-        Set<String> uniqueTags = new HashSet<>();
-        String[] splitTags = tags.split("[,\\s]+");
-        for (String tag : splitTags) {
-            if (!tag.isBlank()) {
-                uniqueTags.add(tag.trim());
-            }
+    private void validateTitle(String displayTitle) {
+        if (displayTitle == null || displayTitle.isBlank()) {
+            throw BookmarkException.of(CommonErrorCode.INVALID_INPUT);
         }
-        
-        if (uniqueTags.isEmpty()) return;
-        
-        List<String> tagNames = new ArrayList<>(uniqueTags);
+        if (displayTitle.codePointCount(0, displayTitle.length()) > TITLE_MAX_LENGTH) {
+            throw BookmarkException.of(BookmarkErrorCode.TITLE_TOO_LONG);
+        }
+    }
 
-        // 2. 태그 등록 및 조회 (Insert & Select) - CTE를 사용하여 한 번의 쿼리로 처리
-        // 새로운 태그는 생성하고, 기존 태그는 조회하여 모든 태그의 ID를 반환함
-        List<MemberTagResultDto> allTags = bookmarkDao.insertAndSelectTags(memberId, tagNames);
-        
-        // 최종 태그 ID 목록 추출
-        List<Long> finalTagIds = allTags.stream()
+    /** 태그를 만들거나 되살려 북마크에 연결한다. */
+    private void attachTags(Long bookmarkId, Long memberId, List<String> tagNames) {
+        if (tagNames.isEmpty()) return;
+
+        List<Long> tagIds = bookmarkDao.insertAndSelectTags(memberId, tagNames).stream()
                 .map(MemberTagResultDto::getMemberTagId)
-                .collect(Collectors.toList());
-
-        // 3. 북마크-태그 연결 일괄 추가 (Bulk Insert)
-        if (!finalTagIds.isEmpty()) {
-            bookmarkDao.insertBookmarkTags(bookmarkId, finalTagIds);
-        }
+                .toList();
+        bookmarkDao.insertBookmarkTags(bookmarkId, tagIds);
     }
 }
