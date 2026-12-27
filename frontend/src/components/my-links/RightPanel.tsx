@@ -186,27 +186,31 @@ function LinkItem({
     }
   };
 
-  // 드롭다운 및 편집 모드 외부 클릭 시 닫기/저장 처리 (리스너는 최신 값을 읽도록 매 렌더 다시 연결)
-  useEffect(() => {
-    if (!isDropdownOpen && !isFolderDropdownOpen && !isEditing) return;
-
-    function handleClickOutside(event: MouseEvent) {
-      const target = event.target as Element;
-      if (dropdownRef.current && !dropdownRef.current.contains(target)) {
-        setIsDropdownOpen(false);
-      }
-      if (folderDropdownRef.current && !folderDropdownRef.current.contains(target)) {
-        setIsFolderDropdownOpen(false);
-      }
-      // 항목 바깥을 누르면 편집을 끝낸다 (알림을 닫는 것은 제외)
-      if (itemRef.current && !itemRef.current.contains(target) && !target.closest('[data-toaster]')) {
-        finishEditing();
-      }
+  // 드롭다운 및 편집 모드 외부 클릭 시 닫기/저장 처리
+  const handleClickOutside = (event: MouseEvent) => {
+    const target = event.target as Element;
+    if (dropdownRef.current && !dropdownRef.current.contains(target)) {
+      setIsDropdownOpen(false);
     }
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  });
+    if (folderDropdownRef.current && !folderDropdownRef.current.contains(target)) {
+      setIsFolderDropdownOpen(false);
+    }
+    // 항목 바깥을 누르면 편집을 끝낸다 (알림을 닫는 것은 제외)
+    if (isEditing && itemRef.current && !itemRef.current.contains(target) && !target.closest('[data-toaster]')) {
+      finishEditing();
+    }
+  };
+  // 리스너는 한 번만 연결하고 최신 함수를 읽는다. 렌더마다 다시 연결하면 한 번의 클릭을 처리하는 도중에
+  // 다른 항목의 저장으로 화면이 다시 그려져 이 항목의 리스너가 불리지 않는다.
+  const handleClickOutsideRef = useRef(handleClickOutside);
+  useEffect(() => { handleClickOutsideRef.current = handleClickOutside; });
+  const needsClickOutside = isDropdownOpen || isFolderDropdownOpen || isEditing;
+  useEffect(() => {
+    if (!needsClickOutside) return;
+    const listener = (event: MouseEvent) => handleClickOutsideRef.current(event);
+    document.addEventListener('mousedown', listener);
+    return () => document.removeEventListener('mousedown', listener);
+  }, [needsClickOutside]);
 
   return (
     <div

@@ -286,6 +286,28 @@ describe('링크 편집: 저장을 기다리는 동안과 그 뒤', () => {
     expect(pending[1].body).toMatchObject({ note: 'note 1', tags: 'b tag, a' });
   });
 
+  test('편집 칸이 둘 열려 있으면 바깥을 한 번 눌러 둘 다 저장한다', async () => {
+    await openPanel();
+    startEdit(0);
+    await saveNote('note 1', 'first');
+    startEdit(1);
+    type(screen.getByDisplayValue('note 2'), 'second');
+    await pending[0].fail();
+
+    // 브라우저는 한 클릭을 처리하는 도중에도 화면을 다시 그리므로, 다시 그릴 때 바깥 클릭 리스너를 떼었다 붙이면 안 된다
+    const added = jest.spyOn(document, 'addEventListener');
+    const removed = jest.spyOn(document, 'removeEventListener');
+    type(screen.getByDisplayValue('second'), 'second!');
+    expect(added.mock.calls.filter(([name]) => name === 'mousedown')).toHaveLength(0);
+    expect(removed.mock.calls.filter(([name]) => name === 'mousedown')).toHaveLength(0);
+    added.mockRestore();
+    removed.mockRestore();
+
+    clickOutside();
+    await waitFor(() => expect(pending).toHaveLength(3));
+    expect(pending.slice(1).map(({ body }) => body.note).sort()).toEqual(['first', 'second!']);
+  });
+
   test('저장 중 다른 링크를 편집하면 앞 저장이 실패해도 쓰던 칸의 커서와 내용이 그대로다', async () => {
     await openPanel();
     startEdit(0);
@@ -303,7 +325,7 @@ describe('링크 편집: 저장을 기다리는 동안과 그 뒤', () => {
     // 바깥을 누르면 두 링크가 각자의 내용으로 한 번씩 저장된다
     clickOutside();
     await waitFor(() => expect(pending).toHaveLength(3));
-    expect(pending.slice(1).map(({ id, body }) => [id, body.note])).toEqual([[1, 'first'], [2, 'typing']]);
+    expect(pending.slice(1).map(({ id, body }) => `${id} ${body.note}`).sort()).toEqual(['1 first', '2 typing']);
     await pending[1].succeed();
     await pending[2].succeed();
     clickOutside();
