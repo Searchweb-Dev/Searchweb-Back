@@ -6,6 +6,10 @@ import { useTheme } from "next-themes";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useLocale, useTranslations } from "next-intl";
+import { homePath, isLoginPath, loginPath } from "@/i18n/config";
+import { rememberPublicLocale } from "@/i18n/localeStore";
+import { LocaleSwitch, publicDividerClass, publicIconButtonClass } from "@/components/layout/LocaleSwitch";
 
 interface LandingHeaderProps {
   surface?: "dark" | "light";
@@ -18,9 +22,11 @@ export function LandingHeader({
 }: LandingHeaderProps) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { resolvedTheme, setTheme } = useTheme();
+  const t = useTranslations("landingHeader");
+  const locale = useLocale();
   const isLight = surface === "light";
   const pathname = usePathname();
-  const isLoginPage = pathname === "/login";
+  const isLoginPage = isLoginPath(pathname);
 
   // Prevent scroll when mobile menu is open
   useEffect(() => {
@@ -38,9 +44,10 @@ export function LandingHeader({
   const closeMenu = () => setIsMobileMenuOpen(false);
 
   const navLinks = [
-    { name: "기능", href: isLoginPage ? "/#features" : "#features" },
-    { name: "문의하기", href: "https://relink.featurebase.app/en", isExternal: true },
+    { name: t("features"), href: isLoginPage ? `${homePath(locale)}#features` : "#features" },
+    { name: t("contact"), href: "https://relink.featurebase.app/en", isExternal: true },
   ];
+  const onLoginClick = () => rememberPublicLocale(locale);
 
   return (
     <>
@@ -50,7 +57,7 @@ export function LandingHeader({
           : "border-b border-white/10 bg-black/95 backdrop-blur-md shadow-sm text-white"
       }`}>
         {/* Logo */}
-        <NextLink href="/" className="flex items-center space-x-2 group transition-opacity select-none" onClick={closeMenu}>
+        <NextLink href={homePath(locale)} className="flex items-center space-x-2 group transition-opacity select-none" onClick={closeMenu}>
           <Image src="/relink_logo.png" alt="ReLink" width={24} height={24} className="object-contain group-hover:scale-110 transition-transform" />
           <span className={`text-xl font-bold tracking-tight ${isLight ? 'text-slate-900 dark:text-white' : 'text-white'}`}>ReLink</span>
         </NextLink>
@@ -74,29 +81,30 @@ export function LandingHeader({
             ))}
             {!hideLoginAction && (
               <NextLink
-                href="/login"
+                href={loginPath(locale)}
+                onClick={onLoginClick}
                 className={`text-[13px] font-medium transition-colors ${
                   isLight
                     ? "text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white"
                     : "text-slate-300 hover:text-white"
                 }`}
               >
-                로그인
+                {t("login")}
               </NextLink>
             )}
           </nav>
           
           <div className="flex items-center gap-2 ml-4">
+            {/* 구분선(md 이상) · Language Switch(테마 버튼 바로 왼쪽) */}
+            <span aria-hidden="true" className={publicDividerClass(isLight)} />
+            <LocaleSwitch variant="public-bar" isLight={isLight} />
+
             {/* Theme Toggle */}
             <button
               type="button"
-              className={`flex items-center justify-center p-1.5 md:p-2 rounded-full transition-colors ${
-                isLight
-                  ? 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-white/10' 
-                  : 'text-white hover:bg-white/10'
-              }`}
+              className={publicIconButtonClass(isLight)}
               onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
-              aria-label="테마 전환"
+              aria-label={t("toggleTheme")}
             >
               <span
                 suppressHydrationWarning
@@ -114,7 +122,7 @@ export function LandingHeader({
                   : 'text-white hover:bg-white/10'
               }`}
               onClick={toggleMenu}
-              aria-label="메뉴 열기"
+              aria-label={t("openMenu")}
             >
               <span className="material-symbols-outlined !text-[20px]">
                 {isMobileMenuOpen ? 'close' : 'menu'}
@@ -175,18 +183,25 @@ export function LandingHeader({
                   
                   {!hideLoginAction && (
                     <NextLink
-                      href="/login"
-                      onClick={closeMenu}
+                      href={loginPath(locale)}
+                      onClick={() => {
+                        onLoginClick();
+                        closeMenu();
+                      }}
                       className="mt-4 flex items-center justify-center py-2.5 bg-[linear-gradient(135deg,#6d28d9,#8b5cf6)] text-white rounded-xl text-sm font-bold shadow-lg shadow-violet-600/20 active:scale-[0.98] transition-all"
                     >
-                      로그인
+                      {t("login")}
                     </NextLink>
                   )}
                 </nav>
 
                 <div className="mt-auto pt-5 border-t border-white/5">
+                  {/* Language (테마 설정 줄 바로 위) */}
+                  <div className="mb-2">
+                    <LocaleSwitch variant="public-panel" />
+                  </div>
                   <div className="flex items-center justify-between px-3 py-2.5 bg-white/5 rounded-2xl">
-                    <span className="text-[13px] text-slate-400 font-medium">테마 설정</span>
+                    <span className="text-[13px] text-slate-400 font-medium">{t("themeSetting")}</span>
                     <button
                       onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
                       className="flex h-8 w-15 items-center rounded-full bg-slate-800 p-1 transition-colors relative"

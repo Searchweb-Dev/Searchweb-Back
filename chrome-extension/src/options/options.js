@@ -3,6 +3,11 @@ import { getRedirectURL } from "../shared/browserApi.js";
 import { getSettings, setSettings } from "../shared/storage.js";
 import { getMember } from "../shared/api.js";
 import { IS_DEV } from "../shared/config.js";
+import { describeError } from "../shared/errors.js";
+import { applyI18n, t } from "../shared/i18n.js";
+
+// 첫 그리기 전에 화면 문구를 브라우저 UI 언어로 채운다(HTML 기본 문구 없음)
+applyI18n(document);
 
 const form = document.getElementById("settingsForm");
 const status = document.getElementById("status");
@@ -67,7 +72,7 @@ async function init() {
     console.log("[Relink Dev] OAuth Redirect URL:", oauthUrl);
   }
 
-  setStatus("설정 가능");
+  setStatus(t("options_status_ready"));
 
   try {
     const member = await getMember();
@@ -90,7 +95,7 @@ form.addEventListener("submit", async (event) => {
     defaultProvider: defaultProvider.value,
     theme: themeSelect.value
   });
-  setStatus("저장되었습니다.");
+  setStatus(t("status_saved"));
 });
 
 themeSelect.addEventListener("change", () => {
@@ -102,12 +107,12 @@ logoutButton.addEventListener("click", async () => {
     await logout();
     accountLabel.classList.add("hidden");
     userEmail.value = "";
-    setStatus("로그아웃되었습니다.");
+    setStatus(t("status_logged_out"));
   } catch (error) {
-    setStatus(error?.message || "로그아웃 처리 중 오류가 발생했습니다.");
+    setStatus(describeError(error, "error_logout_processing"));
   }
 });
 
 init().catch((error) => {
-  setStatus(error?.message || "설정 로드 실패");
+  setStatus(describeError(error, "error_settings_load_failed"));
 });

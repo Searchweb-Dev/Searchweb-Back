@@ -1,5 +1,6 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
+import { renderWithIntl as render } from '@/test/renderWithIntl';
 import { LinkCard } from './DayList';
 
 // 작업99: 사용자 QA 피드백 1번 — 카드 전체 클릭(stretched-link) 회귀 방지.

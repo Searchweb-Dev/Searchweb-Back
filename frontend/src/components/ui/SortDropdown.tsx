@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 
 export interface SortOption {
@@ -70,6 +71,7 @@ export function SortDropdown({
   closeOnEscape = false,
   triggerLabel,
 }: SortDropdownProps) {
+  const t = useTranslations('ui');
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const md = size === 'md';
@@ -142,7 +144,7 @@ export function SortDropdown({
           )}
         >
           <span aria-hidden="true" className={MD.triggerIcon}>{selectedOption?.icon || 'filter_list'}</span>
-          <span>{selectedOption?.label || (hasOptions ? '' : '선택 불가')}</span>
+          <span>{selectedOption?.label || (hasOptions ? '' : t('sortUnavailable'))}</span>
           <span aria-hidden="true" className={cn(MD.chevron, isOpen && "rotate-180 text-purple-500 dark:text-purple-400")}>expand_more</span>
         </button>
       ) : (
@@ -161,7 +163,7 @@ export function SortDropdown({
           <span className="material-symbols-outlined !text-[12px] text-gray-400 dark:text-gray-500 group-hover:text-purple-500 dark:group-hover:text-purple-400 transition-colors">
             {selectedOption?.icon || 'filter_list'}
           </span>
-          <span>{selectedOption?.label || (hasOptions ? '' : '선택 불가')}</span>
+          <span>{selectedOption?.label || (hasOptions ? '' : t('sortUnavailable'))}</span>
           <span className={cn(
             "material-symbols-outlined !text-[12px] text-gray-400 dark:text-gray-500 transition-all duration-200 group-hover:text-purple-500 dark:group-hover:text-purple-400",
             isOpen && "rotate-180 text-purple-500 dark:text-purple-400"

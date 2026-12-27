@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useUpdateFolder, useDeleteFolder, useMoveFolder, useFolders } from '@/lib/api/folderApi';
 import type { FolderResponse } from '@/lib/types/folder';
 import { useAuthStore } from '@/lib/store/authStore';
+import { useFolderDisplayName } from '@/i18n/folderDisplay';
 
 interface EditModalProps {
   folder: FolderResponse;
@@ -66,6 +67,7 @@ interface DeleteModalProps {
 
 export function FolderDeleteModal({ folder, onClose }: DeleteModalProps) {
   const deleteFolder = useDeleteFolder();
+  const displayName = useFolderDisplayName();
 
   const handleDelete = () => {
     deleteFolder.mutate(folder.memberFolderId, {
@@ -82,7 +84,7 @@ export function FolderDeleteModal({ folder, onClose }: DeleteModalProps) {
           </div>
           <h3 className="text-sm font-bold text-gray-900 dark:text-gray-100">Delete Folder</h3>
           <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
-            Are you sure you want to delete <span className="font-semibold text-rose-500">"{folder.folderName}"</span>?<br />
+            Are you sure you want to delete <span className="font-semibold text-rose-500">"{displayName(folder)}"</span>?<br />
             All links inside this folder will be lost.
           </p>
         </div>
@@ -117,6 +119,7 @@ export function FolderMoveModal({ folder, onClose }: MoveModalProps) {
   const memberId = useAuthStore((s) => s.member?.memberId);
   const { data: allFolders } = useFolders(memberId);
   const moveFolder = useMoveFolder();
+  const moveDisplayName = useFolderDisplayName();
 
   // 자기 자신이나 하위 폴더로는 이동할 수 없음 (현재는 1단계 구조라 단순 필터링 가능)
   // 부모 폴더가 현재와 같은 경우도 제외
@@ -167,7 +170,7 @@ export function FolderMoveModal({ folder, onClose }: MoveModalProps) {
             >
               <span className="material-symbols-outlined text-purple-400 text-base">folder</span>
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-medium text-gray-800 dark:text-gray-200 truncate">{target.folderName}</p>
+                <p className="text-xs font-medium text-gray-800 dark:text-gray-200 truncate">{moveDisplayName(target)}</p>
               </div>
               <span className="material-symbols-outlined text-gray-300 text-[10px] text-right">chevron_right</span>
             </button>

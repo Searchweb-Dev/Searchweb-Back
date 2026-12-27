@@ -1,5 +1,6 @@
 package com.web.SearchWeb.linkanalysis.service;
 
+import com.web.SearchWeb.linkanalysis.domain.LinkAnalysisLanguage;
 import com.web.SearchWeb.linkanalysis.domain.LinkAnalysisResult;
 
 /**
@@ -7,8 +8,6 @@ import com.web.SearchWeb.linkanalysis.domain.LinkAnalysisResult;
  */
 public interface LinkAnalysisService {
 
-    /**
-     * URL 분석 → 제목/설명/태그/폴더 추천 결과 반환
-     */
-    LinkAnalysisResult analyze(Long memberId, String url);
+    // URL 분석 → 요청 언어로 제목/설명/태그/폴더 추천 결과 반환
+    LinkAnalysisResult analyze(Long memberId, String url, LinkAnalysisLanguage language);
 }

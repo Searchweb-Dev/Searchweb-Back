@@ -1,6 +1,7 @@
 import { apiRequest, getMember } from "./api.js";
 import { getRedirectURL, launchWebAuthFlow } from "./browserApi.js";
 import { clearTokens, getSettings, getTokens, setStoredMember, setTokens } from "./storage.js";
+import { localizedError } from "./i18n.js";
 
 function buildOAuthUrl(apiBaseUrl, provider, redirectUri) {
   const base = apiBaseUrl.replace(/\/+$/, "");
@@ -23,7 +24,7 @@ export async function loginWithProvider(provider) {
 
   const code = callbackUrl.searchParams.get("code");
   if (!code) {
-    throw new Error("로그인 응답에 인증 코드가 없습니다.");
+    throw localizedError("error_auth_code_missing");
   }
 
   const tokenPair = await apiRequest("/api/auth/extension/exchange", {

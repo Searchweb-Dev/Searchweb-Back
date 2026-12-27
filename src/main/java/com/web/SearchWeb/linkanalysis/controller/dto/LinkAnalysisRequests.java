@@ -14,5 +14,7 @@ public class LinkAnalysisRequests {
     public static class Analyze {
         @NotBlank(message = "URL은 필수입니다.")
         public String url; // 분석 대상 URL
+
+        public String language; // 결과 언어 (선택: "en"이면 영어, 그 밖·없음은 한국어)
     }
 }

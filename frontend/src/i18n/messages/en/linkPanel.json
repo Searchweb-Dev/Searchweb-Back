@@ -1,0 +1,5 @@
+{
+  "moveFolder": "Move to folder",
+  "count": "{count, plural, one {# link} other {# links}}",
+  "moveCount": "{count, plural, one {# item} other {# items}}"
+}

@@ -3,6 +3,8 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/lib/api/fetchClient';
 import { useAuthStore } from '@/lib/store/authStore';
+import { loginPath } from '@/i18n/config';
+import { getTargetLocale } from '@/i18n/localeStore';
 
 /**
  * 보호 데이터 조회 세션 (기술 설계 7.2절 A안 공통 모듈, 8.3·8.4절).
@@ -96,7 +98,7 @@ export function createProtectedSession(prefix: string): ProtectedSession {
       try {
         await useAuthStore.getState().logout();
       } finally {
-        redirect('/login');
+        redirect(loginPath(getTargetLocale()));
         inFlight = null;
       }
     })();

@@ -9,6 +9,8 @@ import type {
 import { validateSummary } from '@/lib/calendar/weekSummary';
 import { useCalendarSession, withEpoch } from '@/lib/calendar/session';
 import { useAuthStore } from '@/lib/store/authStore';
+import { loginPath } from '@/i18n/config';
+import { getTargetLocale } from '@/i18n/localeStore';
 
 /**
  * 대시보드 달력 API (설계 2절·4.3절).
@@ -134,7 +136,7 @@ export function handleCalendarUnauthorized(queryClient: QueryClient, redirect: (
     try {
       await useAuthStore.getState().logout();
     } finally {
-      redirect('/login');
+      redirect(loginPath(getTargetLocale()));
       authFailureInFlight = null;
     }
   })();

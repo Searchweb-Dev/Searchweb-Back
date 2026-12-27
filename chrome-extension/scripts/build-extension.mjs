@@ -48,6 +48,7 @@ await rm(outDir, { recursive: true, force: true });
 await mkdir(outDir, { recursive: true });
 await cp(path.join(root, "src"), path.join(outDir, "src"), { recursive: true });
 await cp(path.join(root, "icons"), path.join(outDir, "icons"), { recursive: true });
+await cp(path.join(root, "_locales"), path.join(outDir, "_locales"), { recursive: true });
 
 // 1. manifest.json 병합 및 쓰기
 await writeFile(path.join(outDir, "manifest.json"), `${JSON.stringify(merge(baseManifest, targetManifest), null, 2)}\n`, "utf8");

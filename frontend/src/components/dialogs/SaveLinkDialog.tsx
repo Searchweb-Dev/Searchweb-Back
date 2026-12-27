@@ -15,6 +15,7 @@ import type { BookmarkFolderTarget } from '@/lib/types/bookmark';
 import { Spinner } from '@/components/ui/spinner';
 import { buildGoogleFaviconUrl, buildDirectFaviconUrl } from '@/lib/utils/favicon';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
+import { useFolderDisplayName } from '@/i18n/folderDisplay';
 
 // 디자인 시안에서 추출한 커스텀 테마 매핑
 const theme = {
@@ -108,6 +109,7 @@ function getLinkAnalysisFailureType(error: unknown): string {
  * 링크(북마크) 저장 다이얼로그 컴포넌트
  */
 export function SaveLinkDialog() {
+  const displayName = useFolderDisplayName();
   // 전역 UI 상태 (다이얼로그 열림/닫힘)
   const { saveLinkDialogOpen, saveLinkDefaultUrl, toggleSaveLinkDialog } = useUIStore();
   const saveOpenedAtRef = useRef<number | null>(null);
@@ -659,7 +661,7 @@ export function SaveLinkDialog() {
                         <span className={styles.matchBadge}>NEW</span>
                       )}
                       <span className={`material-symbols-outlined !text-[20px] mb-0.5 transition-colors ${isActive ? 'text-violet-500 dark:text-purple-400 drop-shadow-sm' : 'text-gray-400 dark:text-gray-500 group-hover:text-violet-400 dark:group-hover:text-purple-400'}`}>{isPending ? 'create_new_folder' : 'folder'}</span>
-                      <span className={`text-[10px] leading-tight truncate w-full ${isActive ? 'font-bold text-violet-900 dark:text-purple-300' : 'text-slate-500 dark:text-gray-400 group-hover:text-slate-800 dark:group-hover:text-gray-200 font-medium'}`}>{folder.folderName}</span>
+                      <span className={`text-[10px] leading-tight truncate w-full ${isActive ? 'font-bold text-violet-900 dark:text-purple-300' : 'text-slate-500 dark:text-gray-400 group-hover:text-slate-800 dark:group-hover:text-gray-200 font-medium'}`}>{displayName(folder)}</span>
                     </button>
                   );
                 })}
@@ -679,7 +681,7 @@ export function SaveLinkDialog() {
                           {pendingNewFolderName
                             ? pendingNewFolderName
                             : selectedFolderId
-                              ? folders?.find(f => f.memberFolderId === selectedFolderId)?.folderName ?? 'Browse all folders...'
+                              ? (() => { const selected = folders?.find(f => f.memberFolderId === selectedFolderId); return selected ? displayName(selected) : 'Browse all folders...'; })()
                               : 'Browse all folders...'}
                         </span>
                         <span className={`material-symbols-outlined !text-[16px] text-slate-400 transition-transform duration-200 ${openFolderBrowser ? 'rotate-180' : ''}`}>expand_more</span>
@@ -722,7 +724,7 @@ export function SaveLinkDialog() {
                               }}
                             >
                               <span className={`material-symbols-outlined !text-[16px] ${isActive ? 'text-violet-400 dark:text-purple-400' : 'text-gray-300 dark:text-gray-500'}`}>folder</span>
-                              <span className="truncate">{folder.folderName}</span>
+                              <span className="truncate">{displayName(folder)}</span>
                               {isActive && <span className="material-symbols-outlined !text-[12px] ml-auto text-violet-400 dark:text-purple-400">check</span>}
                             </button>
                           );

@@ -1,0 +1,8 @@
+{
+  "saveFailed": "Couldn't save pin status. Please try again.",
+  "uncertainRechecked": "Result unclear, so we rechecked the server.",
+  "recheckFailed": "Couldn't check the server. Please recheck.",
+  "retryFailed": "Check failed. Please try again.",
+  "saving": "Saving",
+  "recheck": "Recheck"
+}

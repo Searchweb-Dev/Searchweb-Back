@@ -1,0 +1,354 @@
+{
+  "locale_code": {
+    "message": "ko"
+  },
+  "ext_description": {
+    "message": "현재 페이지를 Relink에 저장합니다."
+  },
+  "ext_action_title": {
+    "message": "Relink에 저장"
+  },
+  "popup_page_title": {
+    "message": "Relink 저장"
+  },
+  "options_page_title": {
+    "message": "Relink 확장 설정"
+  },
+  "button_back_title": {
+    "message": "뒤로가기"
+  },
+  "button_settings_title": {
+    "message": "설정"
+  },
+  "button_close_title": {
+    "message": "닫기"
+  },
+  "settings_title": {
+    "message": "설정"
+  },
+  "unsupported_heading": {
+    "message": "저장할 수 없는 페이지"
+  },
+  "unsupported_reason": {
+    "message": "http 또는 https 페이지에서만 저장할 수 있습니다."
+  },
+  "login_heading": {
+    "message": "로그인"
+  },
+  "label_title": {
+    "message": "제목"
+  },
+  "label_folder": {
+    "message": "폴더"
+  },
+  "label_note": {
+    "message": "메모"
+  },
+  "label_tags": {
+    "message": "태그"
+  },
+  "folder_choose": {
+    "message": "폴더 선택"
+  },
+  "folder_unsorted": {
+    "message": "미분류"
+  },
+  "folder_suggested_fallback": {
+    "message": "추천 폴더"
+  },
+  "aria_new_folder": {
+    "message": "새 폴더"
+  },
+  "aria_new_folder_option": {
+    "message": "$name$, 새 폴더",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "Travel"
+      }
+    }
+  },
+  "tags_placeholder": {
+    "message": "쉼표로 구분"
+  },
+  "button_analyze": {
+    "message": "AI 분석"
+  },
+  "button_analyzing": {
+    "message": "분석 중..."
+  },
+  "button_details": {
+    "message": "상세"
+  },
+  "button_done": {
+    "message": "완료"
+  },
+  "button_delete": {
+    "message": "삭제"
+  },
+  "button_logout": {
+    "message": "로그아웃"
+  },
+  "button_save": {
+    "message": "저장"
+  },
+  "settings_api_server": {
+    "message": "API 서버"
+  },
+  "settings_save_mode": {
+    "message": "저장 방식"
+  },
+  "save_mode_silent": {
+    "message": "원클릭 저장"
+  },
+  "save_mode_confirm": {
+    "message": "확인 후 저장"
+  },
+  "settings_theme": {
+    "message": "화면 테마"
+  },
+  "theme_system": {
+    "message": "시스템 설정"
+  },
+  "theme_light": {
+    "message": "라이트 모드"
+  },
+  "theme_dark": {
+    "message": "다크 모드"
+  },
+  "settings_default_provider": {
+    "message": "기본 로그인"
+  },
+  "settings_account": {
+    "message": "로그인 계정"
+  },
+  "options_status_preparing": {
+    "message": "준비 중"
+  },
+  "options_status_ready": {
+    "message": "설정 가능"
+  },
+  "status_saving": {
+    "message": "저장 중..."
+  },
+  "status_saving_auto": {
+    "message": "저장 중"
+  },
+  "status_saved": {
+    "message": "저장되었습니다."
+  },
+  "status_already_saved": {
+    "message": "이미 저장된 링크입니다."
+  },
+  "status_suffix_folder_refresh": {
+    "message": "폴더 목록은 다음에 새로고침됩니다."
+  },
+  "status_analyzing": {
+    "message": "분석 중..."
+  },
+  "status_analysis_applied": {
+    "message": "분석 결과를 반영했습니다."
+  },
+  "status_suffix_keep_folder": {
+    "message": "이전 추천 폴더를 유지합니다."
+  },
+  "status_deleting": {
+    "message": "삭제 중..."
+  },
+  "status_deleted": {
+    "message": "삭제되었습니다."
+  },
+  "status_logging_in": {
+    "message": "로그인 중..."
+  },
+  "status_logged_in": {
+    "message": "로그인되었습니다."
+  },
+  "status_login_required": {
+    "message": "로그인이 필요합니다."
+  },
+  "status_settings_saving": {
+    "message": "설정 저장 중..."
+  },
+  "status_settings_saved": {
+    "message": "설정이 저장되었습니다."
+  },
+  "status_logging_out": {
+    "message": "로그아웃 중..."
+  },
+  "status_logged_out": {
+    "message": "로그아웃되었습니다."
+  },
+  "status_unsupported": {
+    "message": "저장 불가"
+  },
+  "error_default": {
+    "message": "처리 중 오류가 발생했습니다."
+  },
+  "error_request_failed": {
+    "message": "요청에 실패했습니다."
+  },
+  "error_login_required": {
+    "message": "로그인이 필요합니다."
+  },
+  "error_token_refresh_failed": {
+    "message": "토큰 갱신에 실패했습니다."
+  },
+  "error_auth_code_missing": {
+    "message": "로그인 응답에 인증 코드가 없습니다."
+  },
+  "error_login_failed": {
+    "message": "로그인에 실패했습니다."
+  },
+  "error_settings_save_failed": {
+    "message": "설정 저장에 실패했습니다."
+  },
+  "error_logout_failed": {
+    "message": "로그아웃에 실패했습니다."
+  },
+  "error_logout_processing": {
+    "message": "로그아웃 처리 중 오류가 발생했습니다."
+  },
+  "error_init_failed": {
+    "message": "초기화에 실패했습니다."
+  },
+  "error_settings_load_failed": {
+    "message": "설정 로드 실패"
+  },
+  "error_C001": {
+    "message": "로그인된 사용자만 접근 가능합니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_C006": {
+    "message": "서버에 오류가 발생했습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_A001": {
+    "message": "인증이 필요합니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_A002": {
+    "message": "토큰이 만료되었습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_A003": {
+    "message": "유효하지 않은 토큰입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_A004": {
+    "message": "Refresh Token이 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_A005": {
+    "message": "접근 권한이 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_A006": {
+    "message": "유효하지 않은 리다이렉트 주소입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_A007": {
+    "message": "지원하지 않는 소셜 로그인 제공자입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_A500": {
+    "message": "서버 내부 인증 처리 오류입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_M001": {
+    "message": "소셜 회원 처리 중 오류가 발생했습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_F001": {
+    "message": "폴더를 찾을 수 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_F002": {
+    "message": "이미 존재하는 폴더명입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_F003": {
+    "message": "접근이 제한된 폴더입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_F004": {
+    "message": "폴더명으로 적절하지 않습니다",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_F005": {
+    "message": "유효하지 않은 폴더 이동입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_F006": {
+    "message": "하위 폴더 또는 북마크가 남아 있어 삭제할 수 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_F007": {
+    "message": "기본 폴더는 삭제하거나 이동할 수 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_F008": {
+    "message": "같은 이름의 폴더가 이미 존재하여 기본 폴더를 생성할 수 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_F009": {
+    "message": "고정할 수 없는 폴더입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_F010": {
+    "message": "요청 값이 올바르지 않습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_B001": {
+    "message": "이미 존재하는 북마크입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_B002": {
+    "message": "북마크를 찾을 수 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_B003": {
+    "message": "해당 북마크에 대한 권한이 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_B004": {
+    "message": "유효하지 않은 북마크 폴더 대상입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_T001": {
+    "message": "태그를 찾을 수 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_LA001": {
+    "message": "유효하지 않은 URL입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_LA002": {
+    "message": "URL 콘텐츠를 가져올 수 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_LA003": {
+    "message": "AI 분석 서비스를 사용할 수 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_LA004": {
+    "message": "AI 응답을 처리할 수 없습니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_LA005": {
+    "message": "접근이 허용되지 않는 호스트입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_D001": {
+    "message": "유효하지 않은 달력 조회 범위입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_D002": {
+    "message": "유효하지 않은 목록 커서입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  },
+  "error_D003": {
+    "message": "유효하지 않은 달력 요청입니다.",
+    "description": "ko 화면은 서버 문구를 그대로 표시(참고용 값)"
+  }
+}

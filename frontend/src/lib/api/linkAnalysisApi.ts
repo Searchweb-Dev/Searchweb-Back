@@ -1,14 +1,17 @@
 import { useMutation } from '@tanstack/react-query';
 import { fetchClient } from './fetchClient';
 import type { LinkAnalysisResponse } from '@/lib/types/linkAnalysis';
+import type { AppLocale } from '@/i18n/config';
+import { getActiveLocale } from '@/i18n/localeStore';
 
 /**
  * AI 링크 분석 (POST /api/link-analysis/analyze)
+ * - language: 요청 시점에 화면에 적용된 언어(ko|en). 서버는 없거나 모르는 값이면 ko로 처리한다.
  */
-async function analyzeLink(url: string): Promise<LinkAnalysisResponse> {
+export async function analyzeLink(url: string, language: AppLocale = getActiveLocale()): Promise<LinkAnalysisResponse> {
   return fetchClient<LinkAnalysisResponse>('/api/link-analysis/analyze', {
     method: 'POST',
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ url, language }),
   });
 }
 
@@ -17,6 +20,6 @@ async function analyzeLink(url: string): Promise<LinkAnalysisResponse> {
  */
 export function useAnalyzeLink() {
   return useMutation({
-    mutationFn: analyzeLink,
+    mutationFn: (url: string) => analyzeLink(url),
   });
 }

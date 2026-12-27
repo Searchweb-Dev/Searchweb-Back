@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Relink 저장</title>
+    <title data-i18n="popup_page_title"></title>
     <link rel="stylesheet" href="./popup.css" />
   </head>
   <body>
@@ -14,19 +14,19 @@
           <h1 id="headerTitle">Relink</h1>
         </div>
         <div class="topbar-actions">
-          <button id="backButton" class="icon-button hidden" type="button" title="뒤로가기">
+          <button id="backButton" class="icon-button hidden" type="button" data-i18n-title="button_back_title">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <line x1="19" y1="12" x2="5" y2="12"></line>
               <polyline points="12 19 5 12 12 5"></polyline>
             </svg>
           </button>
-          <button id="optionsButton" class="icon-button" type="button" title="설정">
+          <button id="optionsButton" class="icon-button" type="button" data-i18n-title="button_settings_title">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
           </button>
-          <button id="closeButton" class="icon-button" type="button" title="닫기">
+          <button id="closeButton" class="icon-button" type="button" data-i18n-title="button_close_title">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -41,12 +41,12 @@
       </section>
 
       <section id="unsupportedPanel" class="panel hidden">
-        <h2>저장할 수 없는 페이지</h2>
+        <h2 data-i18n="unsupported_heading"></h2>
         <p id="unsupportedReason"></p>
       </section>
 
       <section id="loginPanel" class="panel hidden">
-        <h2>로그인</h2>
+        <h2 data-i18n="login_heading"></h2>
         <div class="provider-grid">
           <button class="provider" type="button" data-provider="google">Google</button>
           <button class="provider" type="button" data-provider="naver">Naver</button>
@@ -56,15 +56,15 @@
 
       <form id="saveForm" class="panel hidden">
         <label class="field">
-          <span>제목</span>
+          <span data-i18n="label_title"></span>
           <input id="titleInput" name="title" autocomplete="off" />
         </label>
 
         <div class="field">
-          <span>폴더</span>
+          <span data-i18n="label_folder"></span>
           <div id="customFolderSelect" class="custom-select">
             <button type="button" class="select-trigger" id="folderSelectTrigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="folderOptionsList">
-              <span id="selectedFolderText">폴더 선택</span>
+              <span id="selectedFolderText" data-i18n="folder_choose"></span>
               <svg class="chevron-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="6 9 12 15 18 9"></polyline>
               </svg>
@@ -90,12 +90,12 @@
 
         <div id="detailsPanel" class="details hidden">
           <label class="field">
-            <span>메모</span>
+            <span data-i18n="label_note"></span>
             <textarea id="noteInput" rows="3"></textarea>
           </label>
           <label class="field">
-            <span>태그</span>
-            <input id="tagsInput" placeholder="쉼표로 구분" autocomplete="off" />
+            <span data-i18n="label_tags"></span>
+            <input id="tagsInput" data-i18n-placeholder="tags_placeholder" autocomplete="off" />
           </label>
           <button id="analyzeButton" class="secondary" type="button">
             <svg class="sparkle-icon" width="14" height="14" viewBox="0 0 24 24" fill="url(#ai-gradient)" stroke="none">
@@ -113,15 +113,15 @@
               <circle cx="12" cy="12" r="10" stroke="rgba(124, 58, 237, 0.15)"></circle>
               <path d="M12 2a10 10 0 0 1 10 10"></path>
             </svg>
-            <span class="ai-text">AI 분석</span>
+            <span class="ai-text" data-i18n="button_analyze"></span>
           </button>
         </div>
 
         <div class="actions">
-          <button id="detailsButton" class="text-button" type="button">상세</button>
+          <button id="detailsButton" class="text-button" type="button" data-i18n="button_details"></button>
           <div class="right-actions">
-            <button id="saveButton" class="primary" type="submit">완료</button>
-            <button id="deleteButton" class="ghost" type="button">삭제</button>
+            <button id="saveButton" class="primary" type="submit" data-i18n="button_done"></button>
+            <button id="deleteButton" class="ghost" type="button" data-i18n="button_delete"></button>
           </div>
         </div>
       </form>
@@ -129,7 +129,7 @@
       <section id="settingsPanel" class="panel hidden">
         <form id="settingsForm">
           <div id="settingsApiServerGroup" class="settings-field">
-            <span>API 서버</span>
+            <span data-i18n="settings_api_server"></span>
             <input id="settingsApiBaseUrl" type="url" required autocomplete="off" />
           </div>
 
@@ -139,24 +139,24 @@
           </div>
 
           <div class="settings-field">
-            <span>저장 방식</span>
+            <span data-i18n="settings_save_mode"></span>
             <select id="settingsSaveMode">
-              <option value="silent">원클릭 저장</option>
-              <option value="confirm">확인 후 저장</option>
+              <option value="silent" data-i18n="save_mode_silent"></option>
+              <option value="confirm" data-i18n="save_mode_confirm"></option>
             </select>
           </div>
 
           <div class="settings-field">
-            <span>화면 테마</span>
+            <span data-i18n="settings_theme"></span>
             <select id="settingsTheme">
-              <option value="system">시스템 설정</option>
-              <option value="light">라이트 모드</option>
-              <option value="dark">다크 모드</option>
+              <option value="system" data-i18n="theme_system"></option>
+              <option value="light" data-i18n="theme_light"></option>
+              <option value="dark" data-i18n="theme_dark"></option>
             </select>
           </div>
 
           <div class="settings-field">
-            <span>기본 로그인</span>
+            <span data-i18n="settings_default_provider"></span>
             <select id="settingsDefaultProvider">
               <option value="google">Google</option>
               <option value="naver">Naver</option>
@@ -165,13 +165,13 @@
           </div>
 
           <div id="settingsAccountLabel" class="settings-field hidden">
-            <span>로그인 계정</span>
+            <span data-i18n="settings_account"></span>
             <input id="settingsUserEmail" readonly />
           </div>
 
           <div class="actions">
-            <button id="settingsLogoutButton" class="ghost" type="button">로그아웃</button>
-            <button class="primary" type="submit">저장</button>
+            <button id="settingsLogoutButton" class="ghost" type="button" data-i18n="button_logout"></button>
+            <button class="primary" type="submit" data-i18n="button_save"></button>
           </div>
         </form>
       </section>

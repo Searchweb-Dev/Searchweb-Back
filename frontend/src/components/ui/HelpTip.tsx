@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Tooltip } from 'radix-ui';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { FOCUS_RING, TEXT_FAINT } from '@/components/ui/notice';
 
@@ -42,7 +43,7 @@ export interface HelpTipProps {
 export function HelpTip({
   content,
   align = 'start',
-  label = '설명 보기',
+  label,
   children,
   delayMs = 0,
   contentClassName,
@@ -51,6 +52,7 @@ export function HelpTip({
   testId,
   closeSignal,
 }: HelpTipProps) {
+  const t = useTranslations('ui');
   const [open, setOpen] = useState(false);
   const pinned = useRef(false);
 
@@ -114,7 +116,7 @@ export function HelpTip({
   const trigger = children ?? (
     <button
       type="button"
-      aria-label={label}
+      aria-label={label ?? t('helpTipLabel')}
       data-testid={testId}
       className={cn(
         'inline-grid shrink-0 place-items-center rounded-full p-px transition-colors hover:text-violet-700 dark:hover:text-violet-300',

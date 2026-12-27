@@ -1,5 +1,6 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { renderWithIntl as render } from '@/test/renderWithIntl';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError, fetchClient } from '@/lib/api/fetchClient';
 import { useAuthStore } from '@/lib/store/authStore';
@@ -616,7 +617,9 @@ test('인증 초기화 중(role 미확인): 로딩만 보이고 관리자 API 0�
     </QueryClientProvider>,
   );
   expect(initialize).toHaveBeenCalledTimes(1);
-  expect(screen.getByText('로딩 중...')).toBeInTheDocument();
+  // 언어 결정 전 로딩은 문구 없는 스피너만 (i18n Q-15 허용 차이: 기존 '로딩 중...' 문구 제거)
+  expect(document.querySelector('.animate-spin')).toBeInTheDocument();
+  expect(document.body.textContent).toBe('');
   await new Promise((r) => setTimeout(r, 100));
   expect(api).not.toHaveBeenCalled();
   expect(screen.queryByTestId('admin-forbidden')).toBeNull();

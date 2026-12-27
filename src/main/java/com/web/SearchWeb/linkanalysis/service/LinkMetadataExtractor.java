@@ -2,6 +2,7 @@ package com.web.SearchWeb.linkanalysis.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.web.SearchWeb.linkanalysis.domain.LinkAnalysisLanguage;
 import com.web.SearchWeb.linkanalysis.domain.PageContent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,14 +34,29 @@ public class LinkMetadataExtractor {
     private static final int TIMEOUT_MS = 5000;          // HTTP 연결 타임아웃 (ms)
     private static final int MAX_BODY_SIZE = 512 * 1024; // 크롤링 본문 최대 크기 (512KB)
     private static final int MAX_TEXT_LENGTH = 1500;     // AI 전달용 본문 최대 길이
+    private static final String ACCEPT_LANGUAGE_KO = "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7"; // 한국어 우선
+    private static final String ACCEPT_LANGUAGE_EN = "en-US,en;q=0.9,ko;q=0.5";             // 영어 우선
 
+    /** 분석 언어별 수집 Accept-Language */
+    static String acceptLanguageFor(LinkAnalysisLanguage language) {
+        return language == LinkAnalysisLanguage.EN ? ACCEPT_LANGUAGE_EN : ACCEPT_LANGUAGE_KO;
+    }
+
+
+    /**
+     * URL → 페이지 콘텐츠 추출 (한국어 우선 수집)
+     */
+    public PageContent extract(String url) {
+        return extract(url, LinkAnalysisLanguage.KO);
+    }
 
     /**
      * URL → 페이지 콘텐츠 추출
      * - 유튜브면 oEmbed API, 일반 URL이면 Jsoup 크롤링
+     * - 분석 언어에 맞춰 Accept-Language를 보낸다 (영어 요청은 영어 우선)
      * - 실패 시 도메인명만 담은 최소 결과 반환 (예외 미발생)
      */
-    public PageContent extract(String url) {
+    public PageContent extract(String url, LinkAnalysisLanguage language) {
         log.info("\n┌──────── [콘텐츠 추출 시작] ────────\n│ URL: {}\n└────────────────────────────────", url);
 
         String domain = extractDomain(url); // 도메인 추출
@@ -58,7 +74,7 @@ public class LinkMetadataExtractor {
                     .followRedirects(true)
                     .maxBodySize(MAX_BODY_SIZE)
                     .userAgent(USER_AGENT)
-                    .header("Accept-Language", "ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7") // 한국어 우선
+                    .header("Accept-Language", acceptLanguageFor(language))
                     .referrer("https://www.google.com/")
                     .get();
 

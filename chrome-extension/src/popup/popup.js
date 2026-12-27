@@ -1,8 +1,11 @@
-import { analyzeLink, ApiError, createBookmark, deleteBookmark, getFolders, getMember } from "../shared/api.js";
+import { analyzeLink, createBookmark, deleteBookmark, getFolders, getMember } from "../shared/api.js";
 import { loginWithProvider, logout } from "../shared/auth.js";
 import { browserApi, queryActiveTab, getRedirectURL } from "../shared/browserApi.js";
 import { clearTokens, getSettings, setStoredMember, setSettings } from "../shared/storage.js";
 import { IS_DEV } from "../shared/config.js";
+import { describeError } from "../shared/errors.js";
+import { applyI18n, folderDisplayName, t } from "../shared/i18n.js";
+import { STATUS_ICONS, statusPresentation } from "./statusView.js";
 
 const state = {
   tab: null,
@@ -70,54 +73,24 @@ function collectElements() {
   }
 }
 
-function setStatus(message, type = "") {
+// 상태 줄: 종류값(hidden|loading|success|error|info)으로만 아이콘·5초 숨김을 정한다(문구 비교 없음, AC-11c)
+function setStatus(kind, key, substitutions) {
+  setStatusMessage(kind, key ? t(key, substitutions) : "");
+}
+
+function setStatusMessage(kind, message) {
   if (statusTimeout) {
     clearTimeout(statusTimeout);
     statusTimeout = null;
   }
 
-  if (!message || message === "준비 중" || message === "저장 준비 완료") {
+  const view = statusPresentation(kind, message);
+  if (!view.visible) {
     els.status.classList.add("hidden");
     return;
   }
 
-  let currentType = type;
-  if (message.endsWith("...") || message.endsWith("중")) {
-    currentType = "loading";
-  }
-
-  let iconHtml = "";
-  if (currentType === "success") {
-    iconHtml = `
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-        <polyline points="20 6 9 17 4 12"></polyline>
-      </svg>
-    `;
-  } else if (currentType === "error") {
-    iconHtml = `
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-        <line x1="18" y1="6" x2="6" y2="18"></line>
-        <line x1="6" y1="6" x2="18" y2="18"></line>
-      </svg>
-    `;
-  } else if (currentType === "loading") {
-    iconHtml = `
-      <svg class="spinner-icon-status" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-        <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-opacity="0.2"></circle>
-        <path d="M12 2a10 10 0 0 1 10 10"></path>
-      </svg>
-    `;
-  } else {
-    currentType = "info";
-    iconHtml = `
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="10"></circle>
-        <line x1="12" y1="16" x2="12" y2="12"></line>
-        <line x1="12" y1="8" x2="12.01" y2="8"></line>
-      </svg>
-    `;
-  }
-
+  const iconHtml = STATUS_ICONS[view.kind];
   const iconEl = els.status.querySelector(".status-icon");
   const textEl = els.status.querySelector(".status-text");
 
@@ -138,11 +111,11 @@ function setStatus(message, type = "") {
     els.status.append(newIconEl, newTextEl);
   }
 
-  els.status.className = `status ${currentType}`.trim();
+  els.status.className = `status ${view.kind}`.trim();
   els.status.classList.remove("hidden");
 
   // 성공, 에러, 정보 등의 완료 상태는 5초 동안 보여준 후 자연스럽게 사라지도록 설정
-  if (currentType === "success" || currentType === "error" || currentType === "info") {
+  if (view.autoHide) {
     statusTimeout = setTimeout(() => {
       els.status.classList.add("hidden");
     }, 5000);
@@ -243,7 +216,7 @@ function renderSelectedFolderText(folderName, { pending = false } = {}) {
     const badge = document.createElement("span");
     badge.className = "new-folder-badge";
     badge.textContent = "NEW";
-    badge.setAttribute("aria-label", "새 폴더");
+    badge.setAttribute("aria-label", t("aria_new_folder"));
     els.selectedFolderText.append(badge);
   }
 }
@@ -287,7 +260,7 @@ function applyUnorganizedSelection(folder = null) {
   state.selectedFolderName = null;
   state.pendingFolderName = null;
   els.folderSelect.value = folder ? String(folder.memberFolderId) : "";
-  renderSelectedFolderText(folder?.folderName || "미분류");
+  renderSelectedFolderText(folderDisplayName(folder));
   if (folder) {
     syncFolderOptionSelection("existing", folder.memberFolderId);
   } else {
@@ -350,7 +323,7 @@ function renderFolders() {
   for (const folder of state.folders) {
     const option = document.createElement("option");
     option.value = String(folder.memberFolderId);
-    option.textContent = folder.folderName;
+    option.textContent = folderDisplayName(folder);
     els.folderSelect.append(option);
 
     if (els.folderOptionsList) {
@@ -375,7 +348,7 @@ function renderFolders() {
 
       const nameSpan = document.createElement("span");
       nameSpan.className = "option-name";
-      nameSpan.textContent = folder.folderName;
+      nameSpan.textContent = folderDisplayName(folder);
       li.append(nameSpan);
 
       // 우측 체크 아이콘 추가 (기본 hidden)
@@ -421,7 +394,7 @@ function renderFolders() {
     li.dataset.kind = "pending";
     li.setAttribute("role", "option");
     li.setAttribute("aria-selected", "true");
-    li.setAttribute("aria-label", `${state.pendingFolderName}, 새 폴더`);
+    li.setAttribute("aria-label", t("aria_new_folder_option", [state.pendingFolderName]));
     li.tabIndex = 0;
     li.innerHTML = `
       <svg class="dropdown-folder-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -545,13 +518,6 @@ function applySuggestedTags(suggestedTags) {
   state.aiSuggestedTags = nextAiSuggestedTags;
 }
 
-function describeError(error) {
-  if (error instanceof ApiError && error.status === 409 && error.code === "B001") {
-    return "이미 저장된 링크입니다.";
-  }
-  return error?.message || "처리 중 오류가 발생했습니다.";
-}
-
 async function loadFolders() {
   state.folders = await getFolders();
   renderFolders();
@@ -563,7 +529,7 @@ async function saveBookmark({ silent = false } = {}) {
   }
 
   setBusy(true);
-  setStatus(silent ? "저장 중" : "저장 중...");
+  setStatus("loading", silent ? "status_saving_auto" : "status_saving");
   const pendingFolderName = state.pendingFolderName;
   try {
     const result = await createBookmark(buildBookmarkPayload());
@@ -592,15 +558,14 @@ async function saveBookmark({ silent = false } = {}) {
         folderRefreshFailed = true;
       }
     }
-    const successMessage = result.created ? "저장되었습니다." : "이미 저장된 링크입니다.";
-    setStatus(
-      folderRefreshFailed ? `${successMessage} 폴더 목록은 다음에 새로고침됩니다.` : successMessage,
-      "success"
+    const successMessage = t(result.created ? "status_saved" : "status_already_saved");
+    setStatusMessage(
+      "success",
+      folderRefreshFailed ? `${successMessage} ${t("status_suffix_folder_refresh")}` : successMessage
     );
     return true;
   } catch (error) {
-    const message = describeError(error);
-    setStatus(message, "error");
+    setStatusMessage("error", describeError(error));
     return false;
   } finally {
     setBusy(false);
@@ -629,12 +594,12 @@ async function analyzeCurrentLink() {
   }
 
   setBusy(true);
-  setStatus("분석 중...");
+  setStatus("loading", "status_analyzing");
   
   // 버튼 상태를 분석 중으로 시각화하기 위한 클래스 및 텍스트 추가
   els.analyzeButton.classList.add("analyzing");
   const aiText = els.analyzeButton.querySelector(".ai-text");
-  if (aiText) aiText.textContent = "분석 중...";
+  if (aiText) aiText.textContent = t("button_analyzing");
   
   try {
     const result = await analyzeLink(state.tab.url);
@@ -659,7 +624,7 @@ async function analyzeCurrentLink() {
         state.selectedFolderId = memberFolderId;
         state.selectedFolderName = suggestedFolder.folderName?.trim()
           || cachedFolder?.folderName
-          || "추천 폴더";
+          || t("folder_suggested_fallback");
       }
     } else if (suggestedFolder?.folderName?.trim()) {
       const existingFolder = findFolderByName(suggestedFolder.folderName);
@@ -671,17 +636,17 @@ async function analyzeCurrentLink() {
       }
     }
     renderFolders();
-    setStatus("분석 결과를 반영했습니다.", "success");
+    setStatus("success", "status_analysis_applied");
   } catch (error) {
     const message = describeError(error);
-    setStatus(
-      state.pendingFolderName ? `${message} 이전 추천 폴더를 유지합니다.` : message,
-      "error"
+    setStatusMessage(
+      "error",
+      state.pendingFolderName ? `${message} ${t("status_suffix_keep_folder")}` : message
     );
   } finally {
     // 버튼 상태 원래대로 복구
     els.analyzeButton.classList.remove("analyzing");
-    if (aiText) aiText.textContent = "AI 분석";
+    if (aiText) aiText.textContent = t("button_analyze");
     setBusy(false);
   }
 }
@@ -697,14 +662,14 @@ async function deleteCurrentBookmark() {
   }
 
   setBusy(true);
-  setStatus("삭제 중...");
+  setStatus("loading", "status_deleting");
   try {
     await deleteBookmark(state.savedBookmarkId);
     state.savedBookmarkId = null;
-    setStatus("삭제되었습니다.", "success");
+    setStatus("success", "status_deleted");
     setTimeout(() => window.close(), 800);
   } catch (error) {
-    setStatus(describeError(error), "error");
+    setStatusMessage("error", describeError(error));
   } finally {
     setBusy(false);
   }
@@ -717,18 +682,18 @@ async function handleProviderClick(event) {
   }
 
   setBusy(true);
-  setStatus("로그인 중...");
+  setStatus("loading", "status_logging_in");
   try {
     state.member = await loginWithProvider(provider);
     await setStoredMember(state.member);
     await loadFolders();
     showOnly("save");
-    setStatus("로그인되었습니다.", "success");
+    setStatus("success", "status_logged_in");
     setBusy(false);
     await maybeAutoSave();
   } catch (error) {
     await clearTokens();
-    setStatus(error?.message || "로그인에 실패했습니다.", "error");
+    setStatusMessage("error", describeError(error, "error_login_failed"));
   } finally {
     setBusy(false);
   }
@@ -740,12 +705,12 @@ async function ensureSession() {
     await setStoredMember(state.member);
     await loadFolders();
     showOnly("save");
-    setStatus("");
+    setStatus("hidden");
     return true;
   } catch {
     await clearTokens();
     showOnly("login");
-    setStatus("로그인이 필요합니다.");
+    setStatus("info", "status_login_required");
     return false;
   }
 }
@@ -799,7 +764,7 @@ function bindEvents() {
     showOnly("settings");
     fillSettingsFields();
     
-    els.headerTitle.textContent = "설정";
+    els.headerTitle.textContent = t("settings_title");
     els.optionsButton.classList.add("hidden");
     els.backButton.classList.remove("hidden");
     document.body.style.width = "450px";
@@ -817,7 +782,7 @@ function bindEvents() {
   els.settingsForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     setBusy(true);
-    setStatus("설정 저장 중...");
+    setStatus("loading", "status_settings_saving");
     try {
       const newSettings = {
         apiBaseUrl: els.settingsApiBaseUrl.value.trim(),
@@ -829,13 +794,13 @@ function bindEvents() {
       state.settings = newSettings;
       
       applyTheme(newSettings.theme);
-      setStatus("설정이 저장되었습니다.", "success");
+      setStatus("success", "status_settings_saved");
       
       setTimeout(() => {
         els.backButton.click();
       }, 800);
     } catch (error) {
-      setStatus(error?.message || "설정 저장에 실패했습니다.", "error");
+      setStatusMessage("error", describeError(error, "error_settings_save_failed"));
     } finally {
       setBusy(false);
     }
@@ -847,7 +812,7 @@ function bindEvents() {
 
   els.settingsLogoutButton.addEventListener("click", async () => {
     setBusy(true);
-    setStatus("로그아웃 중...");
+    setStatus("loading", "status_logging_out");
     try {
       await logout();
       await clearTokens();
@@ -860,13 +825,13 @@ function bindEvents() {
       els.settingsAccountLabel?.classList.add("hidden");
       if (els.settingsUserEmail) els.settingsUserEmail.value = "";
       
-      setStatus("로그아웃되었습니다.", "success");
+      setStatus("success", "status_logged_out");
       
       setTimeout(() => {
         els.backButton.click();
       }, 800);
     } catch (error) {
-      setStatus(error?.message || "로그아웃에 실패했습니다.", "error");
+      setStatusMessage("error", describeError(error, "error_logout_failed"));
     } finally {
       setBusy(false);
     }
@@ -956,7 +921,7 @@ function applyTheme(theme) {
 async function init() {
   collectElements();
   bindEvents();
-  setStatus("");
+  setStatus("hidden");
   state.settings = await getSettings();
   applyTheme(state.settings?.theme || "system");
 
@@ -964,8 +929,8 @@ async function init() {
   state.tab = tabs?.[0] ?? null;
   if (!state.tab || !isSavableUrl(state.tab.url)) {
     showOnly("unsupported");
-    els.unsupportedReason.textContent = "http 또는 https 페이지에서만 저장할 수 있습니다.";
-    setStatus("저장 불가", "error");
+    els.unsupportedReason.textContent = t("unsupported_reason");
+    setStatus("error", "status_unsupported");
     return;
   }
 
@@ -976,8 +941,11 @@ async function init() {
   }
 }
 
+// 첫 그리기 전에 화면 문구를 브라우저 UI 언어로 채운다(HTML 기본 문구 없음)
+applyI18n(document);
+
 init().catch((error) => {
   collectElements();
   showOnly("login");
-  setStatus(error?.message || "초기화에 실패했습니다.", "error");
+  setStatusMessage("error", describeError(error, "error_init_failed"));
 });

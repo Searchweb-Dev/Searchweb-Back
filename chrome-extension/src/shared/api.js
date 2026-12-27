@@ -1,14 +1,23 @@
 import { DEFAULT_API_BASE_URL } from "./config.js";
 import { clearTokens, getSettings, getTokens, setTokens } from "./storage.js";
+import { t, uiLocale } from "./i18n.js";
 
 export class ApiError extends Error {
-  constructor(status, message, code, payload) {
+  // messageKey: 서버 문구가 없어 코드가 만든 문구의 키(영어 화면 표시용)
+  constructor(status, message, code, payload, messageKey) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.payload = payload;
+    this.messageKey = messageKey;
   }
+}
+
+// 서버 문구가 있으면 그대로, 없으면 키 문구(+키 기억)
+function errorFromPayload(status, payload, fallbackKey) {
+  const serverMessage = payload?.error?.message;
+  return new ApiError(status, serverMessage || t(fallbackKey), payload?.error?.code, payload, serverMessage ? undefined : fallbackKey);
 }
 
 function normalizeBaseUrl(apiBaseUrl) {
@@ -32,14 +41,14 @@ function unwrap(payload) {
     if (payload.success) {
       return payload.data;
     }
-    throw new ApiError(400, payload.error?.message || "요청에 실패했습니다.", payload.error?.code, payload);
+    throw errorFromPayload(400, payload, "error_request_failed");
   }
   return payload;
 }
 
 async function refreshTokens(settings, tokens) {
   if (!tokens?.refreshToken) {
-    throw new ApiError(401, "로그인이 필요합니다.");
+    throw new ApiError(401, t("error_login_required"), undefined, undefined, "error_login_required");
   }
 
   const response = await fetch(`${normalizeBaseUrl(settings.apiBaseUrl)}/api/auth/extension/refresh`, {
@@ -54,7 +63,7 @@ async function refreshTokens(settings, tokens) {
 
   if (!response.ok) {
     await clearTokens();
-    throw new ApiError(response.status, payload?.error?.message || "토큰 갱신에 실패했습니다.", payload?.error?.code, payload);
+    throw errorFromPayload(response.status, payload, "error_token_refresh_failed");
   }
 
   const tokenPair = unwrap(payload);
@@ -91,7 +100,7 @@ export async function apiRequest(path, options = {}) {
 
   const payload = await parseResponse(response);
   if (!response.ok) {
-    throw new ApiError(response.status, payload?.error?.message || "요청에 실패했습니다.", payload?.error?.code, payload);
+    throw errorFromPayload(response.status, payload, "error_request_failed");
   }
 
   return unwrap(payload);
@@ -102,4 +111,4 @@ export const getFolders = () => apiRequest("/api/folders/me/root");
 export const checkBookmark = (url) => apiRequest(`/api/bookmarks/check?url=${encodeURIComponent(url)}`);
 export const createBookmark = (payload) => apiRequest("/api/bookmarks", { method: "POST", body: payload });
 export const deleteBookmark = (bookmarkId) => apiRequest(`/api/bookmarks/${bookmarkId}`, { method: "DELETE" });
-export const analyzeLink = (url) => apiRequest("/api/link-analysis/analyze", { method: "POST", body: { url } });
+export const analyzeLink = (url) => apiRequest("/api/link-analysis/analyze", { method: "POST", body: { url, language: uiLocale() } });

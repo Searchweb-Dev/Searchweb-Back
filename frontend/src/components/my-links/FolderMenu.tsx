@@ -8,6 +8,7 @@ import { FolderEditModal, FolderDeleteModal } from './FolderManagementModals';
 import { PinAction } from './PinAction';
 import { folderMenuPosition } from './folderMenuPosition';
 import { visibleWithin } from '@/lib/utils/pinnedScroll';
+import { useFolderDisplayName } from '@/i18n/folderDisplay';
 
 const OPEN_EVENT = 'searchweb:folder-menu-open';
 const rowClass = 'flex w-full items-center gap-2.5 px-3 py-2 text-left text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-purple-500 focus-visible:-outline-offset-2';
@@ -23,6 +24,7 @@ export function FolderMenu({ folder, pinnedCard = false }: { folder: FolderRespo
   const hasPosition = position !== null;
   const [modal, setModal] = useState<'edit' | 'delete' | null>(null);
   const system = folder.folderType === FOLDER_TYPE.UNORGANIZED;
+  const name = useFolderDisplayName()(folder);
   const close = (restore = true) => {
     setOpen(false);
     if (restore && triggerRef.current?.isConnected) triggerRef.current.focus();
@@ -82,7 +84,7 @@ export function FolderMenu({ folder, pinnedCard = false }: { folder: FolderRespo
   }, [open, hasPosition]);
 
   return <>
-    <button ref={triggerRef} type="button" data-folder-menu-trigger="" aria-label={`Folder actions ${folder.folderName}`}
+    <button ref={triggerRef} type="button" data-folder-menu-trigger="" aria-label={`Folder actions ${name}`}
       aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined}
       className={pinnedCard
         ? 'flex h-6 w-6 items-center justify-center rounded text-white hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current'
@@ -95,7 +97,7 @@ export function FolderMenu({ folder, pinnedCard = false }: { folder: FolderRespo
       <span aria-hidden="true" className="material-symbols-outlined !text-[18px] !leading-none">more_horiz</span>
     </button>
     {/* Keep the action mounted after first open: closing a menu must not reset unknown/saving. */}
-    {(open || position) && createPortal(<div id={id} ref={menuRef} role="menu" aria-label={`Actions for ${folder.folderName}`}
+    {(open || position) && createPortal(<div id={id} ref={menuRef} role="menu" aria-label={`Actions for ${name}`}
       hidden={!open} className="fixed z-popover w-28 max-w-[calc(100vw-16px)] max-h-[calc(100vh-16px)] overflow-y-auto rounded-lg border border-gray-100 bg-white py-1 shadow-xl dark:border-white/8 dark:bg-slate-950"
       style={{ left: position?.left ?? 8, top: position?.top ?? 8, visibility: position ? 'visible' : 'hidden' }}
       onClick={event => event.stopPropagation()}

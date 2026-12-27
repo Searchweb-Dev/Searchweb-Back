@@ -1,5 +1,9 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
+import { homePath } from "@/i18n/config";
 
 // TODO: 향후 서비스 약관, 개인정보처리방침 등 추가 예정인 링크들을 이곳에 등록합니다.
 const footerLinks: { label: string; href: string }[] = [
@@ -8,12 +12,15 @@ const footerLinks: { label: string; href: string }[] = [
 ];
 
 export function PublicFooter() {
+  const t = useTranslations("footer");
+  const locale = useLocale();
+
   return (
     <footer className="border-t border-slate-200 bg-white px-6 py-10 dark:border-white/10 dark:bg-[#030712]">
       <div className="mx-auto flex max-w-6xl flex-col gap-8">
         <div className="flex flex-col justify-between gap-8 md:flex-row">
           <div className="max-w-sm">
-            <Link href="/" className="inline-flex items-center gap-2">
+            <Link href={homePath(locale)} className="inline-flex items-center gap-2">
               <Image
                 src="/relink_logo.png"
                 alt=""
@@ -26,13 +33,12 @@ export function PublicFooter() {
               </span>
             </Link>
             <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-400">
-              흩어진 링크를 폴더와 태그로 정리하고, 검색과 필터로 다시
-              활용하는 AI 링크 관리 서비스입니다.
+              {t("description")}
             </p>
           </div>
           {footerLinks.length > 0 && (
             <nav
-              aria-label="하단 메뉴"
+              aria-label={t("navLabel")}
               className="grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-3"
             >
               {footerLinks.map((link) => (
@@ -55,7 +61,7 @@ export function PublicFooter() {
             rel="noopener noreferrer"
             className="transition-colors hover:text-violet-700 dark:hover:text-violet-300"
           >
-            문의 및 피드백
+            {t("feedback")}
           </a>
         </div>
       </div>

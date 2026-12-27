@@ -4,7 +4,9 @@ import { useUIStore } from '@/lib/store/uiStore';
 import { useStore } from '@/lib/hooks/useStore';
 import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
+import { LocaleSwitch, appHeaderButtonClass } from '@/components/layout/LocaleSwitch';
 
 interface HeaderProps {
   title?: string;
@@ -19,6 +21,7 @@ export function Header({ title = 'My Links', appearance = 'default' }: HeaderPro
   const toggleMobileSidebar = useUIStore((s) => s.toggleMobileSidebar);
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
+  const t = useTranslations('layout');
 
   const isDashboard = appearance === 'dashboard';
   const isPopupMode = isDashboard || panelMode === 'drawer';
@@ -48,7 +51,7 @@ export function Header({ title = 'My Links', appearance = 'default' }: HeaderPro
               ? "text-gray-400 hover:text-white hover:bg-white/10"
               : "text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10"
           )}
-          title="메뉴 토글"
+          title={t('toggleMenu')}
         >
           <span className="material-symbols-outlined !text-[18px]">menu</span>
         </button>
@@ -89,14 +92,10 @@ export function Header({ title = 'My Links', appearance = 'default' }: HeaderPro
             <span className="material-symbols-outlined !text-[14px]">notifications</span>
           </button>
           */}
+          <LocaleSwitch variant="app-header" isPopupMode={isPopupMode} />
           <button
             type="button"
-            className={cn(
-              "p-1.5 tablet-lg:p-1 rounded-md transition-colors",
-              isPopupMode
-                ? "text-gray-400 hover:text-white hover:bg-white/10"
-                : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-black/5 dark:hover:bg-white/10"
-            )}
+            className={appHeaderButtonClass(isPopupMode)}
             onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
           >
             <span className="material-symbols-outlined !text-[14px]">

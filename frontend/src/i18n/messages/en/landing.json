@@ -1,0 +1,28 @@
+{
+  "badge": "ReLink beta: the smartest way to bookmark",
+  "titleLine1": "All your scattered links in one place,",
+  "titleLine2": "organized and found again with AI",
+  "introLine1": "Organize work resources and bookmarks with folders and tags,",
+  "introLine2": "and quickly find the links you need with search and filters.",
+  "introLine3": "ReLink cuts the time you spend managing links.",
+  "start": "Get started with Google",
+  "highlights": {
+    "taggingTitle": "AI auto-tagging",
+    "taggingDescription": "Smart automatic categories based on content analysis",
+    "folderTitle": "Smart folder suggestions",
+    "folderDescription": "Organize project and team documents into the right structure",
+    "searchTitle": "Lightning-fast search",
+    "searchDescription": "Find what you need among thousands of saved items in an instant"
+  },
+  "why": {
+    "title": "Why ReLink?",
+    "subtitle": "Experience smart knowledge management that goes beyond simple bookmarks.",
+    "sortingTitle": "Automatic sorting",
+    "sortingDescription": "AI analyzes your content, creates tags, and files each link in the right folder. No more sorting by hand.",
+    "searchTitle": "Smart search",
+    "searchDescription": "Remember just one word and ReLink uses the context to find the right item. Search in plain language, faster and easier.",
+    "manageTitle": "Flexible link management",
+    "manageDescription": "Combine folders, tags, filters, and sorting, and edit titles and descriptions to manage links your way."
+  },
+  "scrollTop": "Back to top"
+}
