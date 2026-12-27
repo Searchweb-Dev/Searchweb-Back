@@ -5,6 +5,8 @@
   "popupModeTitle": "폴더 클릭 시 팝업(드로어) 모드",
   "fixedModeTitle": "우측 패널 상시 고정 모드",
   "foldersError": "폴더 목록을 불러오지 못했습니다",
+  "searchError": "링크를 검색하지 못했습니다.",
+  "showAllLinks": "전체 {count}개 보기",
   "result": {
     "filtered": "{label}: {folders} folders found",
     "unread": "Unread",

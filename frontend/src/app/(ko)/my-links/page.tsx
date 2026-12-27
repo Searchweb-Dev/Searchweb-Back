@@ -2,6 +2,7 @@
 
 import { FolderCard } from '@/components/my-links/FolderCard';
 import { PinnedFolderCard } from '@/components/my-links/PinnedFolderCard';
+import { SearchLinkResults } from '@/components/my-links/SearchLinkResults';
 import { RightPanel } from '@/components/my-links/RightPanel';
 import { useUIStore } from '@/lib/store/uiStore';
 import { useStore } from '@/lib/hooks/useStore';
@@ -179,9 +180,10 @@ export default function MyLinksPage() {
   const isLoading = isAuthInitializing || isFoldersLoading;
   const isPopupMode = panelMode === 'drawer';
 
-  // TODO: 하위 폴더(Subfolder) 기능 도입 시, 루트 폴더 단순 reduce 합산은 하위 폴더의 북마크를 누락하여 과소 집계(underreport)될 수 있음.
-  // 추후 하위 폴더 구현 시 전체 북마크 응답(useBookmarks totalCount) 또는 집계 API 응답값 기반으로 totalLinkCount 산출 방식 변경 필요.
-  const totalLinkCount = useMemo(() => (folders ?? []).reduce((total, folder) => total + folder.bookmarkCount, 0), [folders]);
+  // All Links 개수는 링크 패널과 같은 조회의 전체 개수를 쓴다. 받기 전이거나 실패하면 폴더별 개수의 합으로 보여 준다.
+  const { data: allLinksSummary } = useBookmarks({ limit: 1 }, { enabled: folders != null });
+  const totalLinkCount = allLinksSummary?.totalCount
+    ?? (folders ?? []).reduce((total, folder) => total + folder.bookmarkCount, 0);
   const allLinksFolder: FolderResponse = useMemo(() => ({
     memberFolderId: -1,
     ownerMemberId: memberId || 0,
@@ -300,6 +302,7 @@ export default function MyLinksPage() {
     data: allBookmarks,
     isFetching: isSearchFetching,
     isError: isSearchError,
+    refetch: refetchSearch,
   } = useBookmarks(
     bookmarkParams,
     { enabled: shouldFetchBookmarks }
@@ -311,14 +314,13 @@ export default function MyLinksPage() {
 
   // --- Folder Logic (Filtering & Sorting) ---
 
-  // 1. 검색/필터링 결과 폴더 목록 메모이제이션
+  // 1. 검색/필터링 결과 폴더 목록 메모이제이션 (고정 폴더도 포함)
   const processedSearchResultFolders = useMemo(() => {
     if (!folders) return [];
-    const visibleFolders = withoutPinned(folders, hiddenFromMyFolder);
-    
+
     // 필터링 로직 수행
     let filtered = isSearching
-      ? visibleFolders.filter((folder) => {
+      ? folders.filter((folder) => {
           const queryLower = searchQuery.toLowerCase();
           
           // 검색 범위에 따른 매칭 확인
@@ -330,7 +332,7 @@ export default function MyLinksPage() {
             
           return matchFolderName || matchBookmark;
         })
-      : [...visibleFolders];
+      : [...folders];
 
     // 추가 필터링 (오늘 저장, 안 읽음, 미분류)
     if (savedTodayFilter) {
@@ -345,7 +347,7 @@ export default function MyLinksPage() {
 
     // 최종 정렬 적용
     return [...filtered].sort((a, b) => compareFolders(a, b, folderSort));
-  }, [folders, hiddenFromMyFolder, isSearching, searchQuery, searchScope, matchingFolderIdsSet, savedTodayFilter, unreadFilter, unorganizedFilter, folderSort, displayName]);
+  }, [folders, isSearching, searchQuery, searchScope, matchingFolderIdsSet, savedTodayFilter, unreadFilter, unorganizedFilter, folderSort, displayName]);
 
   // 2. 대시보드용 My Folder 목록 메모이제이션 (고정 폴더 제외 + 기존 정렬)
   const processedAllFolders = useMemo(() => {
@@ -353,7 +355,10 @@ export default function MyLinksPage() {
   }, [folders, hiddenFromMyFolder, folderSort]);
 
   const searchResultFolderCount = processedSearchResultFolders.length;
-  const matchedLinksCount = allBookmarks?.bookmarks?.length ?? 0;
+  const isSearchingLinks = isSearching && (searchScope === 'all' || searchScope === 'links');
+  const matchedLinksCount = allBookmarks?.totalCount ?? 0;
+  const matchedLinks = isSearchingLinks ? allBookmarks?.bookmarks ?? [] : [];
+  const isResultLoading = shouldFetchBookmarks && isSearchFetching && !allBookmarks;
   const searchResultCount = searchScope === 'folders'
     ? searchResultFolderCount
     : searchScope === 'links'
@@ -543,10 +548,6 @@ export default function MyLinksPage() {
           </div>
 
           <div className="flex items-center flex-wrap gap-1 pb-1 pl-1">
-            <button type="button" className="flex items-center justify-center gap-1 px-2 py-0.5 bg-white dark:bg-card-dark border border-gray-200 dark:border-gray-700 rounded-full text-[9px] font-medium text-gray-500 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors shadow-sm">
-              <span className="material-symbols-outlined !text-[12px]">tune</span> Filter
-            </button>
-            <div className="h-2.5 w-px bg-gray-300 dark:bg-gray-700 mx-0.5"></div>
             <button
               type="button"
               onClick={toggleUnorganizedFilter}
@@ -620,20 +621,43 @@ export default function MyLinksPage() {
               </h2>
             </div>
             
-            <div role="group" aria-label="Folder search results" className={cn("grid grid-cols-2 md:grid-cols-3 gap-2", isPopupMode ? "tablet-lg:grid-cols-5 xl:grid-cols-6" : "lg:grid-cols-3")}>
-              {searchResultFolderCount === 0 ? (
-                <div className="col-span-full flex flex-col items-center justify-center py-12 bg-white/40 dark:bg-white/5 rounded-2xl border border-dashed border-gray-200 dark:border-gray-800">
-                  <span className="material-symbols-outlined text-3xl text-gray-300 dark:text-gray-700 mb-2">search_off</span>
-                  <span className="text-xs text-gray-400 font-medium">{emptyFilteredMessage}</span>
-                </div>
-              ) : (
-                processedSearchResultFolders.map((folder) => (
-                  <div key={folder.memberFolderId} data-flip-id={folder.memberFolderId} data-flip-list="MF">
+            {isSearchError ? (
+              <div role="alert" className="mb-4 ml-1 text-xs text-rose-500">{t('searchError')}
+                <button type="button" onClick={() => refetchSearch()} className="ml-2 underline">{tCommon('retry')}</button>
+              </div>
+            ) : isResultLoading ? (
+              <div className="mb-4 flex justify-center">
+                <span className="material-symbols-outlined animate-spin text-2xl text-purple-500">sync</span>
+              </div>
+            ) : searchResultFolderCount === 0 && matchedLinks.length === 0 && (
+              <div className="flex flex-col items-center justify-center py-12 bg-white/40 dark:bg-white/5 rounded-2xl border border-dashed border-gray-200 dark:border-gray-800">
+                <span className="material-symbols-outlined text-3xl text-gray-300 dark:text-gray-700 mb-2">search_off</span>
+                <span className="text-xs text-gray-400 font-medium">{emptyFilteredMessage}</span>
+              </div>
+            )}
+
+            {searchResultFolderCount > 0 && (
+              <div role="group" aria-label="Folder search results" className={cn("mb-5 grid grid-cols-2 md:grid-cols-3 gap-2", isPopupMode ? "tablet-lg:grid-cols-5 xl:grid-cols-6" : "lg:grid-cols-3")}>
+                {processedSearchResultFolders.map((folder) => (
+                  // 고정 영역에도 같은 폴더가 있으면 이동 효과는 고정 영역의 카드만 쓴다
+                  <div key={folder.memberFolderId} {...(!hiddenFromMyFolder.has(folder.memberFolderId) && { 'data-flip-id': folder.memberFolderId, 'data-flip-list': 'MF' })}>
                     <FolderCard folder={folder} variant={isPopupMode ? 'popup' : 'default'} />
                   </div>
-                ))
-              )}
-            </div>
+                ))}
+              </div>
+            )}
+
+            {matchedLinks.length > 0 && (
+              <SearchLinkResults
+                bookmarks={matchedLinks}
+                totalCount={matchedLinksCount}
+                folders={folders ?? []}
+                onShowAll={() => {
+                  setSelectedFolderId(null);
+                  toggleRightPanel(true);
+                }}
+              />
+            )}
           </div>
         )}
 
