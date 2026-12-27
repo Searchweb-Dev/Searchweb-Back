@@ -493,6 +493,171 @@ class LinkOwnershipPgIntegrationTest {
         return res;
     }
 
+    // ---------- 목록과 검색 ----------
+
+    /** API 를 거치지 않고 저장일을 정해 넣는다. */
+    private long seed(long member, long folder, String title, String note, String url, int daysAgo) {
+        long link = legacyLink(member, url, url, "l.test");
+        return jdbc.queryForObject("INSERT INTO member_saved_link(link_id, member_folder_id, display_title, note, created_by_member_id, created_at) "
+                + "VALUES (?,?,?,?,?, now() - make_interval(days => ?)) RETURNING member_saved_link_id",
+                Long.class, link, folder, title, note, member, daysAgo);
+    }
+
+    private JsonNode list(long member, String query) throws Exception {
+        return data(member, HttpMethod.GET, "/api/bookmarks" + query, null);
+    }
+
+    private java.util.List<String> titles(JsonNode page) {
+        java.util.List<String> titles = new java.util.ArrayList<>();
+        page.get("bookmarks").forEach(b -> titles.add(b.get("displayTitle").asText()));
+        return titles;
+    }
+
+    /** 저장일이나 제목 순서로 나오고, 내용을 고쳐도 순서가 그대로다. (C12, L22) */
+    @Test
+    void listIsSortedBySavedDateOrTitle() throws Exception {
+        seed(a, folderA, "banana", null, "https://l.test/1", 3);
+        long middle = seed(a, folderA, "Apple", null, "https://l.test/2", 2);
+        seed(a, folderA, "cherry", null, "https://l.test/3", 1);
+        expect(200, a, HttpMethod.PUT, "/api/bookmarks/" + middle, Map.of("note", "changed"));
+
+        assertThat(titles(list(a, ""))).containsExactly("cherry", "Apple", "banana");
+        assertThat(titles(list(a, "?sort=Newest"))).containsExactly("cherry", "Apple", "banana");
+        assertThat(titles(list(a, "?sort=Oldest"))).containsExactly("banana", "Apple", "cherry");
+        assertThat(titles(list(a, "?sort=Alphabetical"))).containsExactly("Apple", "banana", "cherry");
+    }
+
+    /** 저장일과 제목이 모두 같아도 쪽을 나눠 읽을 때 빠지거나 겹치지 않는다. */
+    @Test
+    void pagesNeitherSkipNorRepeat() throws Exception {
+        java.util.Set<Long> saved = new java.util.HashSet<>();
+        for (int i = 0; i < 25; i++) saved.add(seed(a, folderA, "same", null, "https://l.test/" + i, 0));
+        jdbc.update("UPDATE member_saved_link SET created_at = now()");
+        for (String sort : new String[]{"Newest", "Oldest", "Alphabetical"}) {
+            java.util.List<Long> read = new java.util.ArrayList<>();
+            for (int offset = 0; offset < 25; offset += 10) {
+                list(a, "?sort=" + sort + "&limit=10&offset=" + offset).get("bookmarks").forEach(b -> read.add(b.get("bookmarkId").asLong()));
+            }
+            assertThat(read).as(sort).hasSize(25).doesNotHaveDuplicates().containsAll(saved);
+        }
+    }
+
+    /** 제목, 메모, 주소, 태그로 찾는다. 달력은 제목만 찾는다. (C30) */
+    @Test
+    void searchCoversTitleNoteAddressAndTag() throws Exception {
+        long second = folder(a, "둘째");
+        seed(a, folderA, "Kiwi title", null, "https://l.test/1", 0);
+        seed(a, folderA, "by note", "about KIWI 100%", "https://l.test/2", 0);
+        seed(a, second, "by address", null, "https://l.test/3?q=kiwi", 0);
+        long tagged = seed(a, second, "by tag", null, "https://l.test/4", 0);
+        expect(200, a, HttpMethod.PUT, "/api/bookmarks/" + tagged, Map.of("tags", "kiwi fruit, green"));
+        seed(a, folderA, "other", "none", "https://l.test/5", 0);
+
+        JsonNode found = list(a, "?query=kiwi");
+        assertThat(titles(found)).containsExactlyInAnyOrder("Kiwi title", "by note", "by address", "by tag");
+        assertThat(found.get("totalCount").asInt()).isEqualTo(4);
+        assertThat(found.get("matchingFolderIds")).extracting(JsonNode::asLong).containsExactlyInAnyOrder(folderA, second);
+        assertThat(titles(list(a, "?query=100%25"))).containsExactly("by note");
+        assertThat(titles(list(a, "?query=kiwi&folderId=" + second))).containsExactlyInAnyOrder("by address", "by tag");
+        assertThat(titles(list(b, "?query=kiwi"))).isEmpty();
+
+        String today = LocalDate.now(ZoneId.of("Asia/Seoul")).toString();
+        assertThat(data(a, HttpMethod.GET, "/api/dashboard/calendar/days/" + today + "/links?query=kiwi", null).get("totalCount").asInt()).isEqualTo(1);
+    }
+
+    /** 주소 검색도 본인에게 보이는 주소로만 한다. */
+    @Test
+    void searchUsesOnlyTheAddressShownToTheMember() throws Exception {
+        long shared = legacyLink(a, "https://l.test/p", "https://l.test/p?token=aaa", "l.test");
+        legacySave(a, folderA, shared);
+        legacySave(b, folderB, shared);
+        assertThat(list(a, "?query=aaa").get("totalCount").asInt()).isEqualTo(1);
+        assertThat(list(b, "?query=aaa").get("totalCount").asInt()).isZero();
+        assertThat(list(b, "?query=l.test/p").get("totalCount").asInt()).isEqualTo(1);
+    }
+
+    /** 태그 중 하나라도 붙은 링크를 전체에서 찾고 개수도 맞는다. (C13) */
+    @Test
+    void tagFilterLooksAtEveryLink() throws Exception {
+        long oldest = 0;
+        for (int i = 0; i < 130; i++) {
+            long id = seed(a, folderA, "t" + i, null, "https://l.test/" + i, 130 - i);
+            if (i == 5) oldest = id;
+            if (i == 129) expect(200, a, HttpMethod.PUT, "/api/bookmarks/" + id, Map.of("tags", "rare tag, 둘째"));
+        }
+        expect(200, a, HttpMethod.PUT, "/api/bookmarks/" + oldest, Map.of("tags", "rare tag"));
+
+        JsonNode rare = list(a, "?tags=rare%20tag");
+        assertThat(titles(rare)).containsExactly("t129", "t5");
+        assertThat(rare.get("totalCount").asInt()).isEqualTo(2);
+        assertThat(rare.at("/bookmarks/0/tags")).hasSize(2);
+        assertThat(titles(list(a, "?tags=%EB%91%98%EC%A7%B8&tags=none"))).containsExactly("t129");
+        assertThat(list(a, "?tags=rare%20tag&tags=%EB%91%98%EC%A7%B8").get("totalCount").asInt()).isEqualTo(2);
+        assertThat(list(a, "?tags=rare").get("totalCount").asInt()).isZero();
+        assertThat(list(a, "?tags=").get("totalCount").asInt()).isEqualTo(130);
+    }
+
+    /** 삭제된 폴더에 남은 링크는 목록과 개수에서 빠지고 데이터는 남는다. 하위 폴더의 링크는 보인다. (L21) */
+    @Test
+    void linksLeftInDeletedFolderAreNotListed() throws Exception {
+        seed(a, folderA, "kept", null, "https://l.test/1", 0);
+        long gone = folder(a, "삭제됨");
+        seed(a, gone, "left", null, "https://l.test/2", 0);
+        jdbc.update("UPDATE member_folder SET deleted_at = now() WHERE member_folder_id = ?", gone);
+        JsonNode all = list(a, "");
+        assertThat(titles(all)).containsExactly("kept");
+        assertThat(all.get("totalCount").asInt()).isEqualTo(1);
+        assertThat(all.get("matchingFolderIds")).extracting(JsonNode::asLong).containsExactly(folderA);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM member_saved_link WHERE deleted_at IS NULL", Long.class)).isEqualTo(2);
+
+        long child = jdbc.queryForObject("INSERT INTO member_folder(owner_member_id, parent_folder_id, folder_name) VALUES (?,?,'하위') "
+                + "RETURNING member_folder_id", Long.class, a, folderA);
+        seed(a, child, "in child", null, "https://l.test/3", 0);
+        assertThat(list(a, "").get("totalCount").asInt()).isEqualTo(2);
+    }
+
+    // ---------- 폴더 ----------
+
+    /** 미분류 폴더만 "미분류"로 되돌릴 수 있다. (C31) */
+    @Test
+    void unorganizedFolderCanGetItsNameBack() throws Exception {
+        long system = data(a, HttpMethod.GET, "/api/folders/me/root", null).findValuesAsText("folderType").indexOf("UNORGANIZED");
+        long id = data(a, HttpMethod.GET, "/api/folders/me/root", null).get((int) system).get("memberFolderId").asLong();
+        String path = "/api/folders/" + id;
+        expect(200, a, HttpMethod.PUT, path, Map.of("folderName", "기본함"));
+        expect(200, a, HttpMethod.PUT, path, Map.of("folderName", " 미분류 "));
+        expect(200, a, HttpMethod.PUT, path, Map.of("folderName", "미분류", "description", "d"));
+        assertThat(data(a, HttpMethod.GET, path, null).get("folderName").asText()).isEqualTo("미분류");
+        expect(400, a, HttpMethod.PUT, "/api/folders/" + folderA, Map.of("folderName", "미분류"));
+        expect(400, a, HttpMethod.POST, "/api/folders", Map.of("folderName", "미분류"));
+    }
+
+    /** 여러 회원이 동시에 처음 접속하고 저장해도 모두 성공하고, 미분류 폴더는 회원마다 하나다. */
+    @Test
+    void manyMembersStartAtOnce() throws Exception {
+        java.util.List<java.util.concurrent.Callable<Integer>> requests = new java.util.ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            long member = member("m" + i + "@l.test");
+            Map<String, Object> body = Map.of("displayTitle", "t", "url", "https://l.test/m" + i, "folderTarget", Map.of("type", "UNORGANIZED"));
+            requests.add(() -> call(member, HttpMethod.POST, "/api/bookmarks", body).getStatusCode().value());
+            for (String path : new String[]{"/api/folders/me/root", "/api/folders/me/pinned"}) {
+                requests.add(() -> call(member, HttpMethod.GET, path, null).getStatusCode().value());
+            }
+        }
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(requests.size());
+        try {
+            java.util.List<Integer> statuses = new java.util.ArrayList<>();
+            for (java.util.concurrent.Future<Integer> f : pool.invokeAll(requests, 20, java.util.concurrent.TimeUnit.SECONDS)) {
+                statuses.add(f.isCancelled() ? 0 : f.get());
+            }
+            assertThat(statuses).allMatch(status -> status == 200 || status == 201);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM member_folder WHERE folder_type = 'UNORGANIZED'", Long.class)).isEqualTo(40);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM member_saved_link", Long.class)).isEqualTo(40);
+    }
+
     // ---------- 서버가 접속하는 주소 ----------
 
     @Test
