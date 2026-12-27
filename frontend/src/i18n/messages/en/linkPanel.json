@@ -2,6 +2,7 @@
   "moveFolder": "Move to folder",
   "count": "{count, plural, one {# link} other {# links}}",
   "moveCount": "{count, plural, one {# item} other {# items}}",
+  "listError": "Couldn't load your links.",
   "saved": "Link saved.",
   "alreadySaved": "This link is already in this folder.",
   "saveFailed": "Couldn't save the link. Please try again.",

@@ -481,6 +481,16 @@ describe('목록 불러오기', () => {
     }
   });
 
+  test('처음부터 받지 못하면 링크가 없다고 하지 않고 실패를 알리고, 다시 시도하면 나온다', async () => {
+    listFails = true;
+    renderWithIntl(<QueryProvider><RightPanel /></QueryProvider>);
+    expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent('링크 목록을 불러오지 못했습니다.');
+    expect(screen.queryByText('No links saved yet')).toBeNull();
+    listFails = false;
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByText('Docs 1')).toBeInTheDocument();
+  });
+
   test('링크를 지우거나 옮기면 폴더 개수도 다시 조회한다', async () => {
     await openPanel();
     const rootCalls = () => api.mock.calls.filter(([path]) => path.includes('/root')).length;

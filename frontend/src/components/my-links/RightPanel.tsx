@@ -606,6 +606,7 @@ export function RightPanel() {
     data: infiniteData, 
     isLoading: isBookmarksLoading,
     isError: isBookmarksError,
+    refetch: refetchBookmarks,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -1118,6 +1119,13 @@ export function RightPanel() {
               onOpenLink={handleOpenLink}
             />
           ))
+        ) : isBookmarksError && !infiniteData ? (
+          <div role="alert" className="flex flex-col items-center justify-center h-48 text-rose-500 gap-2">
+            <span className="material-symbols-outlined text-3xl opacity-50">error_outline</span>
+            <p className="text-xs font-medium">{tPanel('listError')}
+              <button type="button" onClick={() => refetchBookmarks()} className="ml-2 underline">{tCommon('retry')}</button>
+            </p>
+          </div>
         ) : (
           <div className="flex flex-col items-center justify-center h-48 text-gray-400 gap-2">
             <span className="material-symbols-outlined text-3xl opacity-50">search_off</span>
