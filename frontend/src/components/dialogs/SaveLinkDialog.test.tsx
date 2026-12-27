@@ -127,6 +127,31 @@ describe('저장 결과', () => {
     expect(toastText()).toContain('링크를 저장했습니다.');
   });
 
+  test('저장 버튼을 빠르게 두 번 눌러도 요청은 한 번만 가고 성공으로 끝난다', async () => {
+    let count = 0;
+    handlers.save = () => ({ bookmarkId: 1, created: ++count === 1, resolvedFolderId: 1 });
+    await openDialog();
+    type(urlInput(), 'https://a.example');
+    const save = screen.getByText('Save Link', { selector: 'button' });
+    // 두 클릭 사이에 화면이 다시 그려지지 않게 한 번에 누른다
+    act(() => { save.click(); save.click(); });
+    await waitFor(() => expect(isOpen()).toBe(false));
+    expect(calls('/api/bookmarks', 'POST')).toHaveLength(1);
+    expect(useToastStore.getState().toasts.map((toast) => toast.message)).toEqual(['링크를 저장했습니다.']);
+  });
+
+  test('저장에 실패한 뒤에는 다시 저장할 수 있다', async () => {
+    handlers.save = () => { throw new TypeError('Failed to fetch'); };
+    await openDialog();
+    type(urlInput(), 'https://a.example');
+    fireEvent.click(screen.getByText('Save Link', { selector: 'button' }));
+    await waitFor(() => expect(toastText()).toContain('링크를 저장하지 못했습니다'));
+    handlers.save = () => ({ bookmarkId: 1, created: true, resolvedFolderId: 1 });
+    fireEvent.click(await screen.findByText('Save Link', { selector: 'button' }));
+    await waitFor(() => expect(isOpen()).toBe(false));
+    expect(calls('/api/bookmarks', 'POST')).toHaveLength(2);
+  });
+
   test('이미 있는 링크면 알리고 창과 입력을 그대로 둔다', async () => {
     handlers.save = () => ({ bookmarkId: 1, created: false, resolvedFolderId: 1 });
     await openDialog();

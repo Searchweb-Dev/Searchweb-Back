@@ -151,6 +151,7 @@ export function SaveLinkDialog() {
 
   // --- 요청 상태 (지금 창과 주소에 맞는 요청만 반영) ---
   const dialogSessionRef = useRef(0);  // 창을 닫을 때마다 증가
+  const isSavingRef = useRef(false);   // 저장 요청 중인지 (버튼이 비활성으로 그려지기 전의 두 번째 클릭을 막음)
   const analysisSeqRef = useRef(0);    // AI 분석을 요청하거나 주소를 바꾸거나 창을 닫을 때마다 증가
   const [analysisStatus, setAnalysisStatus] = useState<'idle' | 'pending' | 'done'>('idle');
   const [isFetchingTitle, setIsFetchingTitle] = useState(false);
@@ -423,6 +424,8 @@ export function SaveLinkDialog() {
    * [핸들러] 북마크 생성 공통 로직
    */
   const saveBookmark = (folderTarget: BookmarkFolderTarget) => {
+    if (isSavingRef.current) return;
+    isSavingRef.current = true;
     const session = dialogSessionRef.current;
     createBookmarkMutation.mutate(
       {
@@ -462,6 +465,7 @@ export function SaveLinkDialog() {
           if (session === dialogSessionRef.current) toggleSaveLinkDialog(false);
         },
         onError: (error) => showFailureToast(error, tRef.current('saveFailed')),
+        onSettled: () => { isSavingRef.current = false; },
       }
     );
   };
