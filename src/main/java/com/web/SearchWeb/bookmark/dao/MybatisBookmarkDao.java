@@ -4,6 +4,7 @@ import com.web.SearchWeb.bookmark.domain.Bookmark;
 import com.web.SearchWeb.bookmark.domain.Link;
 import com.web.SearchWeb.bookmark.dto.MemberTagResultDto;
 import com.web.SearchWeb.bookmark.service.command.BookmarkSearchCommand;
+import com.web.SearchWeb.bookmark.service.command.BookmarkUpdateCommand;
 import org.apache.ibatis.session.SqlSession;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
@@ -72,8 +73,8 @@ public class MybatisBookmarkDao implements BookmarkDao {
      *  북마크 수정
      */
     @Override
-    public int updateBookmark(Bookmark bookmark) {
-        return mapper.updateBookmark(bookmark);
+    public int updateBookmark(Long memberId, Long bookmarkId, BookmarkUpdateCommand command) {
+        return mapper.updateBookmark(memberId, bookmarkId, command);
     }
 
 
@@ -169,6 +170,14 @@ public class MybatisBookmarkDao implements BookmarkDao {
     @Override
     public int insertBookmarkTags(Long bookmarkId, List<Long> tagIds) {
         return mapper.insertBookmarkTags(bookmarkId, tagIds);
+    }
+
+    /**
+     *  태그 하나를 모든 북마크에서 떼기 (soft delete)
+     */
+    @Override
+    public int deleteTagFromBookmarks(Long memberId, Long tagId) {
+        return mapper.deleteTagFromBookmarks(memberId, tagId);
     }
 
     /**

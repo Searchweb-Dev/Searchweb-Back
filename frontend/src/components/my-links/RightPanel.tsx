@@ -10,7 +10,10 @@ import { useAuthStore } from '@/lib/store/authStore';
 import { useLinkStore } from '@/lib/store/linkStore';
 import { SortDropdown, SortOption } from '@/components/ui/SortDropdown';
 import type { BookmarkResponse } from '@/lib/types/bookmark';
-import { FOLDER_TYPE } from '@/lib/types/folder';
+import { FOLDER_TYPE, type FolderResponse } from '@/lib/types/folder';
+import { isAuthExpired, showFailureToast } from '@/lib/api/failureToast';
+import { showToast } from '@/lib/store/toastStore';
+import { parseTags, useLinkEdits, type LinkDraft, type LinkEditView } from './useLinkEdits';
 import { compareFolders } from '@/lib/utils/folderUtils';
 import { buildGoogleFaviconUrl, getUrlHostname, buildDirectFaviconUrl, isGoogleFaviconUrl } from '@/lib/utils/favicon';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
@@ -67,22 +70,24 @@ function LinkItem({
   folders,
   onToggleSelect,
   onDelete,
-  onUpdateNote,
-  onUpdateTitle,
-  onUpdateFolder,
-  onUpdateTags,
+  edit,
+  onEditStart,
+  onEditChange,
+  onEditFinish,
+  onEditCancel,
   onOpenLink,
 }: {
   data: BookmarkResponse;
   isBulkEditMode?: boolean;
   isSelected?: boolean;
-  folders?: any[]; // FolderResponse[]
+  folders?: FolderResponse[];
   onToggleSelect?: (id: number) => void;
   onDelete?: (id: number) => void;
-  onUpdateNote?: (id: number, note: string) => void;
-  onUpdateTitle?: (id: number, title: string) => void;
-  onUpdateFolder?: (id: number, folderId: number) => void;
-  onUpdateTags?: (id: number, tags: string) => void;
+  edit: LinkEditView; // 편집 상태 (항목이 사라져도 남도록 패널이 관리한다)
+  onEditStart: (bookmark: BookmarkResponse) => void;
+  onEditChange: (id: number, patch: Partial<LinkDraft>) => void;
+  onEditFinish: (bookmark: BookmarkResponse) => void; // 바뀐 것이 있으면 저장
+  onEditCancel: (id: number) => void;
   onOpenLink?: (bookmark: BookmarkResponse) => void;
 }) {
   // --- State Management | 상태 관리 ---
@@ -90,12 +95,10 @@ function LinkItem({
   const locale = useLocale();
   const displayName = useFolderDisplayName();
   const tFolder = useTranslations('folder');
-  const [isNoteEditing, setIsNoteEditing] = useState(false);                 // 메모 편집 모드 여부
-  const [noteContent, setNoteContent] = useState(data.note ?? '');           // 메모 입력값
-  const [isTitleEditing, setIsTitleEditing] = useState(false);               // 제목 편집 모드 여부
-  const [titleContent, setTitleContent] = useState(data.displayTitle ?? ''); // 제목 입력값
-  const [isTagEditing, setIsTagEditing] = useState(false);                   // 태그 편집 모드 여부
-  const [tagInput, setTagInput] = useState(data.tags?.join(', ') ?? '');     // 태그 입력값
+  const { draft, shown, isSaving } = edit;
+  const [isTagEditing, setIsTagEditing] = useState(false);                   // 태그 입력창 표시 여부
+  const isEditing = draft !== null;
+  const editDraft = (patch: Partial<LinkDraft>) => onEditChange(data.bookmarkId, patch);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);               // 더보기 메뉴 오픈 여부 
   const [isFolderDropdownOpen, setIsFolderDropdownOpen] = useState(false);   // 폴더 이동 드롭다운 여부
   const [faviconFallbackStep, setFaviconFallbackStep] = useState<'google' | 'direct' | 'failed'>('google');
@@ -104,18 +107,19 @@ function LinkItem({
   const faviconSourceUrl = data.link?.originalUrl ?? data.link?.canonicalUrl ?? data.link?.domain;
 
   // 북마크 데이터가 바뀌면 파비콘 재시도 플래그를 리셋합니다.
-  useEffect(() => {
+  const faviconKey = `${data.bookmarkId}|${storedFaviconUrl}|${faviconSourceUrl}`;
+  const [prevFaviconKey, setPrevFaviconKey] = useState(faviconKey);
+  if (prevFaviconKey !== faviconKey) {
+    setPrevFaviconKey(faviconKey);
     setFaviconFallbackStep('google');
     setFaviconVisible(false);
-  }, [data.bookmarkId, storedFaviconUrl, faviconSourceUrl]);
-  
-  const noteInputRef = useRef<HTMLInputElement>(null);     // 메모 입력창 참조
-  const titleInputRef = useRef<HTMLInputElement>(null);    // 제목 입력창 참조
-  const tagInputRef = useRef<HTMLInputElement>(null);      // 태그 입력창 참조
+  }
+
+  const shownTags = parseTags((draft ?? shown).tags);
   const dropdownRef = useRef<HTMLDivElement>(null);        // 드롭다운 메뉴 참조
   const folderDropdownRef = useRef<HTMLDivElement>(null);  // 폴더 드롭다운 참조
+  const noteInputRef = useRef<HTMLInputElement>(null);     // 메모 입력창 참조
   const itemRef = useRef<HTMLDivElement>(null);            // LinkItem 전체 컨테이너 참조
-  const isEditing = isTitleEditing || isNoteEditing || isTagEditing;
   const isActive = (isBulkEditMode && isSelected) || isEditing;
   const itemDarkClass = isActive
     ? 'dark:border-violet-400/55 dark:[background:linear-gradient(135deg,rgba(109,40,217,0.24)_0%,rgba(139,92,246,0.16)_52%,rgba(30,41,59,0.2)_100%)] dark:shadow-[0_22px_46px_-24px_rgba(124,58,237,0.58),0_0_0_1px_rgba(167,139,250,0.14)]'
@@ -151,139 +155,71 @@ function LinkItem({
   const fallbackInitial = fallbackDomain?.[0]?.toUpperCase() ?? 'L';
 
 
-  // Handle outside clicks for dropdowns and editing modes | 드롭다운 및 편집 모드 외부 클릭 시 닫기/저장 처리
+  const closeEditors = () => {
+    setIsTagEditing(false);
+    setIsFolderDropdownOpen(false);
+  };
+
+  const finishEditing = () => {
+    closeEditors();
+    onEditFinish(data);
+  };
+
+  const cancelEditing = () => {
+    closeEditors();
+    onEditCancel(data.bookmarkId);
+  };
+
+  // 편집 칸이 열리면 메모 칸에 커서를 둔다. 실패한 편집이 다시 열릴 때 다른 칸에 입력 중이면 커서를 빼앗지 않는다.
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      // 드롭다운 외부 클릭 처리
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsDropdownOpen(false);
-      }
+    if (isEditing && document.activeElement === document.body) noteInputRef.current?.focus();
+  }, [isEditing]);
 
-      // 폴더 드롭다운 외부 클릭 처리
-      if (folderDropdownRef.current && !folderDropdownRef.current.contains(event.target as Node)) {
-        setIsFolderDropdownOpen(false);
-      }
-      
-      // 제목/메모 편집 중 외부 클릭 처리 (항목 외부 클릭 시 저장 및 해제)
-      // 단, 드롭다운 메뉴나 폴더 선택기가 열려있는 동안 그 내부를 클릭하는 경우 제외
-      if (itemRef.current && !itemRef.current.contains(event.target as Node)) {
-        if (isNoteEditing) handleNoteEditComplete();
-        if (isTitleEditing) handleTitleEditComplete();
-        if (isTagEditing) handleTagEditComplete();
-      }
-    }
-
-    if (isDropdownOpen || isNoteEditing || isTitleEditing || isFolderDropdownOpen || isTagEditing) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isDropdownOpen, isNoteEditing, isTitleEditing, isFolderDropdownOpen, isTagEditing, noteContent, titleContent, tagInput]);
-
-  // Sync tag input with data tags when data changes | 데이터 변경 시 태그 입력값 동기화
-  useEffect(() => {
-    setTagInput(data.tags?.join(', ') ?? '');
-  }, [data.tags]);
-
-
-  /** 메모 편집 완료 (Blur 또는 Enter) */
-  const handleNoteEditComplete = (e?: React.FocusEvent) => {
-    // 제목 입력창, 폴더 드롭다운, 태그 입력창으로 포커스가 이동한 경우 편집모드를 유지함
-    const target = e?.relatedTarget as HTMLElement;
-    if (target === titleInputRef.current || 
-        target === tagInputRef.current || 
-        folderDropdownRef.current?.contains(target)) return;
-    
-    // 드롭다운이 열려있는 동안은 편집모드를 유지함
-    if (isFolderDropdownOpen) return;
-
-    setIsNoteEditing(false);
-    if (noteContent !== (data.note ?? '') && onUpdateNote) {
-      onUpdateNote(data.bookmarkId, noteContent);
-    }
-  };
-
-
-  /** 제목 편집 완료 (Blur 또는 Enter) */
-  const handleTitleEditComplete = (e?: React.FocusEvent) => {
-    // 메모 입력창, 폴더 드롭다운, 태그 입력창으로 포커스가 이동한 경우 편집모드를 유지함
-    const target = e?.relatedTarget as HTMLElement;
-    if (target === noteInputRef.current || 
-        target === tagInputRef.current || 
-        folderDropdownRef.current?.contains(target)) return;
-
-    // 드롭다운이 열려있는 동안은 편집모드를 유지함
-    if (isFolderDropdownOpen) return;
-
-    setIsTitleEditing(false);
-    const trimmed = titleContent.trim();
-    if (trimmed && trimmed !== data.displayTitle && onUpdateTitle) {
-      onUpdateTitle(data.bookmarkId, trimmed);
-    } else if (!trimmed) {
-      // 빈 값일 경우 기존 제목으로 복구
-      setTitleContent(data.displayTitle ?? '');
-    }
-  };
-
-
-  /** 메모 입력창 키 이벤트 핸들러 */
-  const handleNoteKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' || e.key === 'Escape') {
-      handleNoteEditComplete();
-    }
-  };
-
-
-  /** 제목 입력창 키 이벤트 핸들러 */
-  const handleTitleKeyDown = (e: React.KeyboardEvent) => {
+  /** 입력창 공통 키 처리: Enter는 저장, Escape는 취소 (한글 조합 중의 Enter는 글자 확정용이라 무시) */
+  const handleEditKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === 'Enter') {
       e.preventDefault();
-      handleTitleEditComplete();
+      finishEditing();
     } else if (e.key === 'Escape') {
-      setTitleContent(data.displayTitle ?? '');
-      setIsTitleEditing(false);
+      cancelEditing();
     }
   };
 
-
-  /** 태그 편집 완료 (Blur 또는 Enter) */
-  const handleTagEditComplete = () => {
-    setIsTagEditing(false);
-    
-    // 쉼표로 분리 후 각 태그의 공백 제거, 빈 값 제외, 다시 쉼표로 결합
-    const cleanedInput = tagInput
-      .split(',')
-      .map(t => t.trim())
-      .filter(t => t !== '')
-      .join(', ');
-
-    const currentTags = data.tags?.join(', ') ?? '';
-    
-    if (cleanedInput !== currentTags && onUpdateTags) {
-      onUpdateTags(data.bookmarkId, cleanedInput);
-    } else if (!cleanedInput && currentTags) {
-      onUpdateTags?.(data.bookmarkId, '');
-    } else {
-      // 변경사항이 없으면 원래대로 복구
-      setTagInput(currentTags);
+  // 드롭다운 및 편집 모드 외부 클릭 시 닫기/저장 처리
+  const handleClickOutside = (event: MouseEvent) => {
+    const target = event.target as Element;
+    if (dropdownRef.current && !dropdownRef.current.contains(target)) {
+      setIsDropdownOpen(false);
+    }
+    if (folderDropdownRef.current && !folderDropdownRef.current.contains(target)) {
+      setIsFolderDropdownOpen(false);
+    }
+    // 항목 바깥을 누르면 편집을 끝낸다 (알림을 닫는 것은 제외)
+    if (isEditing && itemRef.current && !itemRef.current.contains(target) && !target.closest('[data-toaster]')) {
+      finishEditing();
     }
   };
-
-
-  /** 태그 입력창 키 서비스 */
-  const handleTagKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
-      handleTagEditComplete();
-    } else if (e.key === 'Escape') {
-      setTagInput(data.tags?.join(', ') ?? '');
-      setIsTagEditing(false);
-    }
-  };
+  // 리스너는 한 번만 연결하고 최신 함수를 읽는다. 렌더마다 다시 연결하면 한 번의 클릭을 처리하는 도중에
+  // 다른 항목의 저장으로 화면이 다시 그려져 이 항목의 리스너가 불리지 않는다.
+  const handleClickOutsideRef = useRef(handleClickOutside);
+  useEffect(() => { handleClickOutsideRef.current = handleClickOutside; });
+  const needsClickOutside = isDropdownOpen || isFolderDropdownOpen || isEditing;
+  useEffect(() => {
+    if (!needsClickOutside) return;
+    const listener = (event: MouseEvent) => handleClickOutsideRef.current(event);
+    document.addEventListener('mousedown', listener);
+    return () => document.removeEventListener('mousedown', listener);
+  }, [needsClickOutside]);
 
   return (
     <div
       ref={itemRef}
+      onBlur={(e) => {
+        // 키보드로 항목 밖으로 나가면 편집을 끝낸다 (항목 안에서 옮겨 다니거나 알림을 닫을 때는 유지)
+        const next = e.relatedTarget;
+        if (isEditing && next && !e.currentTarget.contains(next) && !next.closest('[data-toaster]')) finishEditing();
+      }}
       className={`group relative isolate z-0 hover:z-20 flex items-center p-3.5 rounded-xl transition-all duration-300 cursor-pointer border shadow-sm backdrop-blur-[6px] dark:backdrop-blur-none select-none ${
         isActive
           ? 'border-violet-400/25 bg-white/94 shadow-[0_22px_45px_-20px_rgba(124,58,237,0.22),0_15px_25px_-10px_rgba(124,58,237,0.14),0_0_0_1px_rgba(167,139,250,0.18)]'
@@ -292,7 +228,7 @@ function LinkItem({
       onClick={() => {
         if (isBulkEditMode && onToggleSelect) {
           onToggleSelect(data.bookmarkId);
-        } else if (!isNoteEditing && !isTitleEditing && data.link?.originalUrl) {
+        } else if (!isEditing && data.link?.originalUrl) {
           onOpenLink?.(data);
           window.open(data.link.originalUrl, '_blank', 'noopener,noreferrer');
         }
@@ -407,21 +343,19 @@ function LinkItem({
         <div className="flex items-center w-full">
           {/* Title Area | 제목 영역 (호버 시 전체 제목 및 URL 표시) */}
           <div className="flex-1 flex items-center min-w-0 h-[30px]">
-            {isTitleEditing ? (
+            {draft ? (
                 <input
-                ref={titleInputRef}
                 type="text"
                 className="flex-1 text-xs font-medium bg-gray-50/80 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700/50 rounded-md outline-none text-gray-900 dark:text-gray-100 px-2 h-full py-0 leading-none focus:border-gray-300 dark:focus:border-gray-600"
-                value={titleContent}
-                onChange={(e) => setTitleContent(e.target.value)}
-                onBlur={(e) => handleTitleEditComplete(e)}
-                onKeyDown={handleTitleKeyDown}
+                value={draft.title}
+                onChange={(e) => editDraft({ title: e.target.value })}
+                onKeyDown={handleEditKeyDown}
                 onClick={(e) => e.stopPropagation()}
               />
             ) : (
               <h4
                 className="text-xs font-semibold text-gray-900 dark:text-gray-100 truncate pr-2 group-hover:whitespace-normal group-hover:line-clamp-2 transition-all duration-300 group-hover:text-violet-700 dark:group-hover:text-violet-100 cursor-pointer w-full border border-transparent flex items-center px-0 leading-tight"
-              >{titleContent}</h4>
+              >{shown.title}</h4>
             )}
           </div>
         </div>
@@ -429,7 +363,7 @@ function LinkItem({
         {/* Folder Info & Quick Move | 폴더 정보 및 빠른 이동 */}
         <div className="flex flex-wrap gap-2 mt-[2px] items-center">
           {/* Current Folder Display/Selector - Only visible in edit mode */}
-          {(isTitleEditing || isNoteEditing) && (
+          {draft && (
             <>
               <div className="relative" ref={folderDropdownRef}>
                 <button 
@@ -441,7 +375,7 @@ function LinkItem({
                   title={t('moveFolder')}
                 >
                   <span className="material-symbols-outlined !text-[13px] scale-90 text-slate-400">folder</span>
-                  <span>{(() => { const current = folders?.find(f => f.memberFolderId === data.memberFolderId); return current ? displayName(current) : tFolder('unknownFolder'); })()}</span>
+                  <span>{(() => { const current = folders?.find(f => f.memberFolderId === draft.folderId); return current ? displayName(current) : tFolder('unknownFolder'); })()}</span>
                   <span className={`material-symbols-outlined !text-[11px] text-slate-400 transition-transform ${isFolderDropdownOpen ? 'rotate-180' : ''}`}>expand_more</span>
                 </button>
 
@@ -451,17 +385,15 @@ function LinkItem({
                     {(folders ? [...folders] : []).sort((a, b) => compareFolders(a, b, 'a-z')).map(folder => (
                       <button
                         key={folder.memberFolderId}
-                        className={`w-full text-left px-2 py-1.5 text-[9px] font-medium transition-colors flex items-center justify-between ${folder.memberFolderId === data.memberFolderId ? 'text-gray-900 bg-gray-100 dark:bg-gray-700' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50'}`}
+                        className={`w-full text-left px-2 py-1.5 text-[9px] font-medium transition-colors flex items-center justify-between ${folder.memberFolderId === draft.folderId ? 'text-gray-900 bg-gray-100 dark:bg-gray-700' : 'text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50'}`}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (folder.memberFolderId !== data.memberFolderId && onUpdateFolder) {
-                            onUpdateFolder(data.bookmarkId, folder.memberFolderId);
-                          }
+                          editDraft({ folderId: folder.memberFolderId });
                           setIsFolderDropdownOpen(false);
                         }}
                       >
                         <span className="truncate">{displayName(folder)}</span>
-                        {folder.memberFolderId === data.memberFolderId && <span className="material-symbols-outlined !text-[10px]">check</span>}
+                        {folder.memberFolderId === draft.folderId && <span className="material-symbols-outlined !text-[10px]">check</span>}
                       </button>
                     ))}
                   </div>
@@ -473,36 +405,35 @@ function LinkItem({
 
           {/* Tags Display/Editor */}
           <div 
-            className={`flex flex-wrap gap-1 items-center px-0 ${(isTitleEditing || isNoteEditing) ? 'cursor-pointer' : 'pointer-events-none'}`}
+            className={`flex flex-wrap gap-1 items-center px-0 ${isEditing ? 'cursor-pointer' : 'pointer-events-none'}`}
             onClick={(e) => {
               e.stopPropagation();
-              if (isTitleEditing || isNoteEditing) {
+              if (isEditing) {
                 setIsTagEditing(true);
               }
             }}
           >
-            {isTagEditing ? (
+            {draft && isTagEditing ? (
               <input
-                ref={tagInputRef}
                 type="text"
                 className="text-[10px] font-medium bg-gray-50/50 dark:bg-gray-800/10 border border-gray-200 dark:border-gray-700 rounded-md outline-none text-gray-700 dark:text-gray-300 px-1.5 py-0 min-w-[60px] h-[20px]"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onBlur={handleTagEditComplete}
-                onKeyDown={handleTagKeyDown}
+                value={draft.tags}
+                onChange={(e) => editDraft({ tags: e.target.value })}
+                onBlur={() => setIsTagEditing(false)}
+                onKeyDown={handleEditKeyDown}
                 placeholder="tags (comma separated)..."
                 autoFocus
               />
             ) : (
               <>
-                {data.tags && data.tags.length > 0 ? (
-                  data.tags.map((tag, idx) => (
+                {shownTags.length > 0 ? (
+                  shownTags.map((tag, idx) => (
                     <span 
                       key={idx} 
                       className={`text-[10px] px-2.5 py-0.5 rounded border border-transparent bg-gray-100/90 text-gray-500 font-medium whitespace-nowrap transition-all duration-300 hover:bg-gray-200 hover:text-gray-800 group-hover:border-violet-200/80 group-hover:bg-[linear-gradient(135deg,rgba(250,245,255,0.95)_0%,rgba(243,232,255,0.78)_100%)] group-hover:text-violet-600 ${tagDarkClass}`}
                     >#{tag}</span>
                   ))
-                ) : (isTitleEditing || isNoteEditing) ? (
+                ) : isEditing ? (
                   <span className="text-[9.5px] text-gray-300 dark:text-gray-600 font-medium italic hover:text-gray-400 transition-colors px-2 py-0.5">Add tags...</span>
                 ) : null}
               </>
@@ -512,56 +443,50 @@ function LinkItem({
       </div>
 
       {/* Note Edit Input | 메모 편집창 (편집 모드 시에만 나타남) */}
-      {isNoteEditing && (
+      {draft && (
         <div className="relative z-10 flex-1 min-w-0 ml-4 h-[30px]">
           <input
-            ref={noteInputRef}
             type="text"
             className="w-full text-xs font-medium bg-gray-50/80 dark:bg-gray-800/80 border border-gray-200 dark:border-gray-700/50 rounded-md outline-none text-gray-900 dark:text-gray-100 px-2 h-full py-0 leading-none focus:border-gray-300 dark:focus:border-gray-600"
-            value={noteContent}
-            onChange={(e) => setNoteContent(e.target.value)}
-            onBlur={(e) => handleNoteEditComplete(e)}
-            onKeyDown={handleNoteKeyDown}
+            ref={noteInputRef}
+            value={draft.note}
+            onChange={(e) => editDraft({ note: e.target.value })}
+            onKeyDown={handleEditKeyDown}
             onClick={(e) => e.stopPropagation()}
-            autoFocus
           />
         </div>
       )}
 
       {/* Tooltip for full note content (위치 우측 복구 & 꼬리만 왼쪽 유지) */}
-      {!isNoteEditing && noteContent && !isDropdownOpen && (
+      {!isEditing && shown.note && !isDropdownOpen && (
         <div className="absolute right-12 top-1/2 -translate-y-1/2 mr-2 w-max max-w-[280px] z-popover opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 bg-white/95 dark:bg-gray-800/90 backdrop-blur-md text-gray-700 dark:text-gray-200 text-xs font-medium p-3 rounded-xl shadow-xl border border-gray-100 dark:border-gray-700/50 whitespace-normal break-words leading-relaxed pointer-events-none translate-x-1 group-hover:translate-x-0 text-left">
           <div className="absolute top-1/2 -translate-y-1/2 -left-1.5 w-3 h-3 bg-white/95 dark:bg-gray-800/90 transform rotate-45 border-b border-l border-gray-100 dark:border-gray-700/50"></div>
-          <div className="relative z-10 break-all tablet-lg:break-words">{noteContent}</div>
+          <div className="relative z-10 break-all tablet-lg:break-words">{shown.note}</div>
         </div>
       )}
 
       <div className="relative z-10 shrink-0 ml-4 flex items-center justify-end w-8" ref={dropdownRef}>
-        {!isBulkEditMode && !(isNoteEditing || isTitleEditing) && (
+        {!isBulkEditMode && !isEditing && (
           <span className={`text-[9.5px] text-gray-400 dark:text-gray-500 whitespace-nowrap transition-all duration-200 absolute right-0 pointer-events-none ${isDropdownOpen ? 'opacity-0' : 'group-hover:opacity-0 group-hover:-translate-x-1 group-hover:text-violet-500/80 dark:group-hover:text-violet-300/80'}`}>
             {formatRelativeTime(data.createdAt, locale)}
           </span>
         )}
         {/* More Actions Button | 더보기/편집취소 버튼 */}
         <button 
-          className={`p-1 mt-0.5 rounded-md text-gray-400 hover:text-violet-600 dark:text-gray-500 dark:hover:text-violet-200 hover:bg-violet-50/80 dark:hover:bg-violet-500/15 transition-all absolute right-[-4px] ${(isNoteEditing || isTitleEditing) ? 'opacity-100 text-violet-600 dark:text-violet-200' : (isDropdownOpen ? 'opacity-100 bg-violet-50/80 dark:bg-violet-500/15 text-violet-600 dark:text-violet-200' : 'opacity-0 group-hover:opacity-100')}`}
+          className={`p-1 mt-0.5 rounded-md text-gray-400 hover:text-violet-600 dark:text-gray-500 dark:hover:text-violet-200 hover:bg-violet-50/80 dark:hover:bg-violet-500/15 transition-all absolute right-[-4px] ${isEditing ? 'opacity-100 text-violet-600 dark:text-violet-200' : (isDropdownOpen ? 'opacity-100 bg-violet-50/80 dark:bg-violet-500/15 text-violet-600 dark:text-violet-200' : 'opacity-0 group-hover:opacity-100')}`}
           onClick={(e) => {
             e.stopPropagation();
-            if (isNoteEditing || isTitleEditing) {
-              // Cancel editing
-              setNoteContent(data.note ?? '');
-              setTitleContent(data.displayTitle ?? '');
-              setIsNoteEditing(false);
-              setIsTitleEditing(false);
+            if (isEditing) {
+              cancelEditing();
             } else {
               setIsDropdownOpen(!isDropdownOpen);
             }
           }}
-          title={(isNoteEditing || isTitleEditing) ? "Cancel editing" : "More actions"}
+          title={isEditing ? "Cancel editing" : "More actions"}
         >
           <svg 
             className="w-4 h-4 transition-transform duration-200" 
-            style={{ transform: (isNoteEditing || isTitleEditing) ? 'rotate(90deg)' : 'none' }}
+            style={{ transform: isEditing ? 'rotate(90deg)' : 'none' }}
             viewBox="0 0 24 24" 
             fill="none" 
             stroke="currentColor" 
@@ -569,7 +494,7 @@ function LinkItem({
             strokeLinecap="round" 
             strokeLinejoin="round"
           >
-            {(isNoteEditing || isTitleEditing) ? (
+            {isEditing ? (
               <path d="M18 6L6 18M6 6l12 12" />
             ) : (
               <>
@@ -586,12 +511,12 @@ function LinkItem({
           <div className="absolute right-0 top-full mt-1 w-28 bg-white dark:bg-gray-800 rounded-lg shadow-[0_4px_20px_-4px_rgba(0,0,0,0.1)] border border-gray-100 dark:border-gray-700 py-1 z-20 flex flex-col">
             {/* Edit Button | 수정 버튼 */}
             <button 
-              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 hover:text-gray-900 transition-colors text-left"
+              className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 hover:text-gray-900 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={isSaving}
               onClick={(e) => {
                 e.stopPropagation();
                 setIsDropdownOpen(false);
-                setIsTitleEditing(true);
-                setIsNoteEditing(true);
+                onEditStart(data);
               }}
             >
               <span className="material-symbols-outlined !text-[14px]" style={{ fontVariationSettings: "'wght' 300" }}>edit</span>
@@ -626,6 +551,9 @@ export function RightPanel() {
   const panelDisplayName = useFolderDisplayName();
   const tPanelFolder = useTranslations('folder');
   const tPanel = useTranslations('linkPanel');
+  // 결과 안내는 요청이 끝난 시점에 적용된 언어로 만든다
+  const tPanelRef = useRef(tPanel);
+  useEffect(() => { tPanelRef.current = tPanel; }, [tPanel]);
   const persistedPanelMode = useStore(useUIStore, (s) => s.panelMode);
   const panelMode = persistedPanelMode ?? 'drawer';
   const [mounted, setMounted] = useState(false);
@@ -771,6 +699,7 @@ export function RightPanel() {
   const deleteBookmarkMutation = useDeleteBookmark();
   const updateBookmarkMutation = useUpdateBookmark();
   const recordViewMutation = useRecordBookmarkView();
+  const linkEdits = useLinkEdits(bookmarks, () => tPanelRef.current('updateFailed'));
   // KPI: 북마크 클릭 시 유입 소스 판정 메서드(검색어 여부, 태그 여부, 필터/폴더 여부 등 기준)
   // 필터(오늘 저장/미읽음/미분류 등)가 적용된 상태에서 폴더를 클릭해 범위를 좁힌 경우, 필터 탐색의 맥락을 보존하기 위해 filter 판정을 folder보다 우선하여 처리
   const getBookmarkClickSource = () => {
@@ -799,6 +728,7 @@ export function RightPanel() {
   const [isBulkEditMode, setIsBulkEditMode] = useState(false); // 대량 편집 모드 활성화 여부
   const [selectedLinkIds, setSelectedLinkIds] = useState<number[]>([]); // 선택된 북마크 ID 목록
   const [isMoveModalOpen, setIsMoveModalOpen] = useState(false); // 이동 모달 오픈 여부
+  const [isBulkRunning, setIsBulkRunning] = useState(false);     // 일괄 이동·삭제 요청 진행 중 여부
 
   const AVAILABLE_TAGS = tagsData?.map((t) => t.tagName) ?? [];
 
@@ -899,116 +829,57 @@ export function RightPanel() {
   };
 
   /** 개별 북마크 삭제 핸들러 */
-  const handleDeleteBookmark = (bookmarkId: number) => {
-    deleteBookmarkMutation.mutate(bookmarkId);
+  const handleDeleteBookmark = async (bookmarkId: number) => {
+    try {
+      await deleteBookmarkMutation.mutateAsync(bookmarkId);
+    } catch (error) {
+      showFailureToast(error, tPanelRef.current('deleteFailed'));
+    }
   };
 
-  /** 북마크 메모 수정 핸들러 */
-  const handleUpdateNote = (bookmarkId: number, note: string) => {
-    const bookmark = bookmarks?.find(b => b.bookmarkId === bookmarkId);
-    if (!bookmark) return;
+  /**
+   * 선택한 링크를 한꺼번에 처리하고 성공·실패 개수를 알린다.
+   * 모두 성공하면 대량 편집을 끝내고, 일부가 실패하면 실패한 링크만 선택된 상태로 남긴다.
+   */
+  const runBulk = async (
+    action: (bookmarkId: number) => Promise<unknown>,
+    messages: { done: 'bulkMoved' | 'bulkDeleted'; partial: 'bulkMovePartial' | 'bulkDeletePartial' },
+  ) => {
+    if (selectedLinkIds.length === 0 || isBulkRunning) return;
+    const ids = selectedLinkIds;
+    setIsBulkRunning(true);
+    const results = await Promise.allSettled(ids.map(action));
+    setIsBulkRunning(false);
+    setIsMoveModalOpen(false);
 
-    updateBookmarkMutation.mutate({ 
-      bookmarkId, 
-      note,
-      memberFolderId: bookmark.memberFolderId,
-      displayTitle: bookmark.displayTitle,
-      tags: bookmark.tags?.join(', ')
-    });
-  };
-
-  /** 북마크 제목 수정 핸들러 */
-  const handleUpdateTitle = (bookmarkId: number, displayTitle: string) => {
-    const bookmark = bookmarks?.find(b => b.bookmarkId === bookmarkId);
-    if (!bookmark) return;
-
-    updateBookmarkMutation.mutate({ 
-      bookmarkId, 
-      displayTitle,
-      memberFolderId: bookmark.memberFolderId,
-      note: bookmark.note ?? undefined,
-      tags: bookmark.tags?.join(', ')
-    });
-  };
-
-  /** 북마크 폴더 이동 핸들러 */
-  const handleUpdateFolder = (bookmarkId: number, memberFolderId: number) => {
-    const bookmark = bookmarks?.find(b => b.bookmarkId === bookmarkId);
-    if (!bookmark) return;
-
-    updateBookmarkMutation.mutate({ 
-      bookmarkId, 
-      memberFolderId,
-      displayTitle: bookmark.displayTitle,
-      note: bookmark.note ?? undefined,
-      tags: bookmark.tags?.join(', ')
-    });
-  };
-
-  /** 북마크 태그 수정 핸들러 */
-  const handleUpdateTags = (bookmarkId: number, tags: string) => {
-    const bookmark = bookmarks?.find(b => b.bookmarkId === bookmarkId);
-    if (!bookmark) return;
-
-    updateBookmarkMutation.mutate({ 
-      bookmarkId, 
-      tags,
-      memberFolderId: bookmark.memberFolderId,
-      displayTitle: bookmark.displayTitle,
-      note: bookmark.note ?? undefined
-    });
+    const failedIds = ids.filter((_, index) => results[index].status === 'rejected');
+    if (failedIds.length === 0) {
+      showToast(tPanelRef.current(messages.done, { count: ids.length }), 'info');
+      exitBulkMode();
+      return;
+    }
+    setSelectedLinkIds(failedIds);
+    if (results.some((result) => result.status === 'rejected' && isAuthExpired(result.reason))) return;
+    showToast(tPanelRef.current(messages.partial, { succeeded: ids.length - failedIds.length, failed: failedIds.length }), 'error');
   };
 
   /** 대량 링크 폴더 일괄 이동 핸들러 */
-  const handleBulkMove = async (targetFolderId: number) => {
-    // 선택된 링크가 없으면 중단
-    if (selectedLinkIds.length === 0) return;
-    
-    try {
-      // Promise.allSettled를 사용하여 각 요청의 성공/실패 여부를 개별적으로 확인
-      const results = await Promise.allSettled(
-        selectedLinkIds.map(async (bookmarkId) => {
-          const bookmark = bookmarks?.find(b => b.bookmarkId === bookmarkId);
-          if (!bookmark) return bookmarkId;
-          
-          await updateBookmarkMutation.mutateAsync({
-            bookmarkId,
-            memberFolderId: targetFolderId,
-            displayTitle: bookmark.displayTitle,
-            note: bookmark.note ?? undefined,
-            tags: bookmark.tags?.join(', ')
-          });
-          return bookmarkId;
-        })
-      );
+  const handleBulkMove = (targetFolderId: number) => runBulk(async (bookmarkId) => {
+    const bookmark = bookmarks.find((b) => b.bookmarkId === bookmarkId);
+    if (!bookmark) throw new Error(`Bookmark ${bookmarkId} is not loaded`);
+    await updateBookmarkMutation.mutateAsync({
+      bookmarkId,
+      memberFolderId: targetFolderId,
+      displayTitle: bookmark.displayTitle,
+      note: bookmark.note ?? undefined,
+    });
+  }, { done: 'bulkMoved', partial: 'bulkMovePartial' });
 
-      // 성공한 ID 목록 추출
-      const succeededIds = results
-        .filter((res): res is PromiseFulfilledResult<number> => res.status === 'fulfilled')
-        .map(res => res.value);
-
-      // 성공한 항목은 선택 목록에서 제거 (즉시 반영)
-      if (succeededIds.length > 0) {
-        setSelectedLinkIds(prev => prev.filter(id => !succeededIds.includes(id)));
-      }
-
-      // 모든 요청이 성공했는지 확인
-      const allSucceeded = results.every(res => res.status === 'fulfilled');
-      
-      if (allSucceeded) {
-        // 전원 성공 시 모달 닫고 모드 종료
-        setIsMoveModalOpen(false);
-        exitBulkMode();
-      } else {
-        // 일부 실패 시 콘솔에 알림 (모달은 열려 있고 실패 항목만 선택된 상태로 남음)
-        const failedCount = selectedLinkIds.length - succeededIds.length;
-        console.error(`Bulk move partially failed: ${failedCount} items failed.`);
-      }
-    } catch (error) {
-      // Promise.allSettled 자체에서 에러가 발생하는 경우(드문 상황)에 대한 대비
-      console.error('Unexpected error during bulk move:', error);
-    }
-  };
+  /** 대량 링크 일괄 삭제 핸들러 */
+  const handleBulkDelete = () => runBulk(
+    (bookmarkId) => deleteBookmarkMutation.mutateAsync(bookmarkId),
+    { done: 'bulkDeleted', partial: 'bulkDeletePartial' },
+  );
 
   // Determine the display title based on selected folder and active filters | 선택된 폴더 및 활성 필터에 따른 제목 결정
   const selectedFolder = myFolders?.find(f => f.memberFolderId === selectedFolderId);
@@ -1280,10 +1151,11 @@ export function RightPanel() {
               folders={myFolders}
               onToggleSelect={toggleLinkSelection}
               onDelete={handleDeleteBookmark}
-              onUpdateNote={handleUpdateNote}
-              onUpdateTitle={handleUpdateTitle}
-              onUpdateFolder={handleUpdateFolder}
-              onUpdateTags={handleUpdateTags}
+              edit={linkEdits.viewOf(link)}
+              onEditStart={linkEdits.start}
+              onEditChange={linkEdits.change}
+              onEditFinish={linkEdits.finish}
+              onEditCancel={linkEdits.cancel}
               onOpenLink={handleOpenLink}
             />
           ))
@@ -1333,11 +1205,8 @@ export function RightPanel() {
               Move
             </button>
             <button
-              disabled={selectedLinkIds.length === 0}
-              onClick={() => {
-                selectedLinkIds.forEach((id) => deleteBookmarkMutation.mutate(id));
-                exitBulkMode();
-              }}
+              disabled={selectedLinkIds.length === 0 || isBulkRunning}
+              onClick={handleBulkDelete}
               className="px-2.5 py-1.5 flex items-center gap-1.5 rounded-lg text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/20 disabled:opacity-40 disabled:hover:bg-transparent transition-colors text-[10px] font-medium"
             >
               <span className="material-symbols-outlined !text-[14px]">delete</span>
@@ -1416,7 +1285,7 @@ export function RightPanel() {
                       <button
                         key={folder.memberFolderId}
                         onClick={() => handleBulkMove(folder.memberFolderId)} // 폴더 클릭 시 일괄 이동 실행
-                        disabled={updateBookmarkMutation.isPending} // API 호출 중 중복 클릭 방지
+                        disabled={isBulkRunning} // API 호출 중 중복 클릭 방지
                         className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-gray-800 transition-all text-left group bg-white/50 disabled:opacity-50"
                       >
                         <div className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 shrink-0 bg-slate-100 group-hover:bg-slate-200 group-hover:text-slate-500 transition-colors">

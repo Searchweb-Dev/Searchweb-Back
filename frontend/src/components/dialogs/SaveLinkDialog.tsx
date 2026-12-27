@@ -16,6 +16,9 @@ import { Spinner } from '@/components/ui/spinner';
 import { buildGoogleFaviconUrl, buildDirectFaviconUrl } from '@/lib/utils/favicon';
 import { ANALYTICS_EVENTS, trackEvent } from '@/lib/analytics';
 import { useFolderDisplayName } from '@/i18n/folderDisplay';
+import { useTranslations } from 'next-intl';
+import { showFailureToast } from '@/lib/api/failureToast';
+import { showToast } from '@/lib/store/toastStore';
 
 // 디자인 시안에서 추출한 커스텀 테마 매핑
 const theme = {
@@ -49,6 +52,13 @@ function getUrlDomain(value: string): string {
   } catch {
     return 'unknown';
   }
+}
+
+const TITLE_MAX_LENGTH = 255; // 서버가 받는 제목 길이(글자 수)
+
+/** 자동으로 채우는 제목이 길이 제한에 걸려 저장이 막히지 않게 자른다. 사용자가 쓴 제목에는 쓰지 않는다. */
+function truncateTitle(title: string): string {
+  return Array.from(title).slice(0, TITLE_MAX_LENGTH).join('');
 }
 
 /**
@@ -105,11 +115,17 @@ function getLinkAnalysisFailureType(error: unknown): string {
   return 'unknown';
 }
 
+const NO_SUGGESTED_FOLDER = { id: null, name: null };
+
 /**
  * 링크(북마크) 저장 다이얼로그 컴포넌트
  */
 export function SaveLinkDialog() {
   const displayName = useFolderDisplayName();
+  // 결과 안내는 요청이 끝난 시점에 적용된 언어로 만든다
+  const t = useTranslations('linkPanel');
+  const tRef = useRef(t);
+  useEffect(() => { tRef.current = t; }, [t]);
   // 전역 UI 상태 (다이얼로그 열림/닫힘)
   const { saveLinkDialogOpen, saveLinkDefaultUrl, toggleSaveLinkDialog } = useUIStore();
   const saveOpenedAtRef = useRef<number | null>(null);
@@ -130,7 +146,15 @@ export function SaveLinkDialog() {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);                // 선택된 태그 목록 (이름 리스트)
   const [pinnedFolderId, setPinnedFolderId] = useState<number | null>(null);     // 외부에서 끌어온 폴더 (타일 1번 자리에 고정)
   const [pendingNewFolderName, setPendingNewFolderName] = useState<string | null>(null); // AI 추천 새 폴더 (저장 시 생성)
-  const aiSuggestedFolderRef = useRef<{ id: number | null; name: string | null }>({ id: null, name: null });
+  const [aiSuggestedFolder, setAiSuggestedFolder] = useState<{ id: number | null; name: string | null }>(NO_SUGGESTED_FOLDER);
+  const titleEditedRef = useRef(false); // 사용자가 제목을 직접 고쳤는지 (고친 뒤에는 자동 제목으로 덮지 않음)
+
+  // --- 요청 상태 (지금 창과 주소에 맞는 요청만 반영) ---
+  const dialogSessionRef = useRef(0);  // 창을 닫을 때마다 증가
+  const isSavingRef = useRef(false);   // 저장 요청 중인지 (버튼이 비활성으로 그려지기 전의 두 번째 클릭을 막음)
+  const analysisSeqRef = useRef(0);    // AI 분석을 요청하거나 주소를 바꾸거나 창을 닫을 때마다 증가
+  const [analysisStatus, setAnalysisStatus] = useState<'idle' | 'pending' | 'done'>('idle');
+  const [isFetchingTitle, setIsFetchingTitle] = useState(false);
 
   // --- API 연동 (React Query Hooks) ---
   const memberId = useAuthStore((s) => s.member?.memberId);
@@ -142,29 +166,44 @@ export function SaveLinkDialog() {
   const analyzeLinkMutation = useAnalyzeLink();            // AI 링크 분석 API 연동
   const [aiSuggestedTags, setAiSuggestedTags] = useState<Set<string>>(new Set()); // AI가 새로 추천한 태그 추적
 
+  const trimmedUrl = url.trim();
+  const isValidUrl = trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://');
+
   // --- URL 입력 시 제목 자동 생성 및 실시간 분석 로직 ---
   useEffect(() => {
-    if (!url || !(url.startsWith('http://') || url.startsWith('https://'))) {
-      setDisplayTitle('');
+    // 이전 주소로 보낸 AI 분석은 결과가 와도 쓰지 않는다
+    analysisSeqRef.current += 1;
+    setAnalysisStatus('idle');
+    setIsFetchingTitle(false);
+
+    if (!isValidUrl) {
+      if (!titleEditedRef.current) setDisplayTitle('');
       return;
     }
+
+    // 사용자가 제목을 고치지 않았을 때만 자동 제목을 넣는다
+    if (titleEditedRef.current) return;
 
     // 레이스 컨디션 방지를 위한 플래그
     let isIgnore = false;
 
     // 1단계: 즉시 도메인으로 임시 제목 설정
-    const domain = url.replace(/^https?:\/\//, '').split('/')[0];
-    setDisplayTitle(domain);
+    const domain = trimmedUrl.replace(/^https?:\/\//, '').split('/')[0];
+    setDisplayTitle(truncateTitle(domain));
 
     // 2단계: 500ms debounce 후 실제 페이지 제목 요청 (타이핑 시 불필요한 중복 요청 방지)
-    const timerId = setTimeout(() => {
-      analyzeUrlMutation.mutate(url, {
-        onSuccess: (realTitle: string) => {
-          if (!isIgnore && realTitle) {
-            setDisplayTitle(realTitle);
-          }
+    const timerId = setTimeout(async () => {
+      setIsFetchingTitle(true);
+      try {
+        const realTitle = await analyzeUrlMutation.mutateAsync(trimmedUrl);
+        if (!isIgnore && !titleEditedRef.current && realTitle) {
+          setDisplayTitle(truncateTitle(realTitle));
         }
-      });
+      } catch (error) {
+        if (!isIgnore && !titleEditedRef.current) showFailureToast(error, tRef.current('titleFetchFailed'));
+      } finally {
+        if (!isIgnore) setIsFetchingTitle(false);
+      }
     }, 500);
 
     return () => {
@@ -172,12 +211,12 @@ export function SaveLinkDialog() {
       clearTimeout(timerId);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url]);
+  }, [trimmedUrl]);
 
   useEffect(() => {
     setFaviconFallbackStep('google');
     setFaviconVisible(false);
-  }, [url]);
+  }, [trimmedUrl]);
 
   
   // --- UI 전용 상태 추가 (파비콘 폴백) ---
@@ -185,15 +224,21 @@ export function SaveLinkDialog() {
   const [faviconVisible, setFaviconVisible] = useState(false);
   
   const previewFaviconUrl = (() => {
-    if (!url) return null;
+    if (!trimmedUrl) return null;
     if (faviconFallbackStep === 'google') {
-      return buildGoogleFaviconUrl(url);
+      return buildGoogleFaviconUrl(trimmedUrl);
     }
     if (faviconFallbackStep === 'direct') {
-      return buildDirectFaviconUrl(url);
+      return buildDirectFaviconUrl(trimmedUrl);
     }
     return null;
   })();
+
+  // 비동기 콜백에서 읽을 최신 태그 선택값
+  const latestTagsRef = useRef({ tags: selectedTags, aiTags: aiSuggestedTags });
+  useEffect(() => {
+    latestTagsRef.current = { tags: selectedTags, aiTags: aiSuggestedTags };
+  }, [selectedTags, aiSuggestedTags]);
 
   // --- 팝업이 열고 닫힐 때마다 모든 입력 상태 초기화 ---
   useEffect(() => {
@@ -216,20 +261,26 @@ export function SaveLinkDialog() {
       // 팝업이 닫힐 때: 소요 시간 측정을 위한 변수 및 AI 추천 상태 초기화
       saveOpenedAtRef.current = null;
       hasTrackedOpenRef.current = false;
-      
+      dialogSessionRef.current += 1;
+      analysisSeqRef.current += 1;
+      setAnalysisStatus('idle');
+      titleEditedRef.current = false;
+
       // 팝업이 닫힐 때: 모든 입력 상태 초기화
       setOpenFolderBrowser(false);
       setUrl('');
       setDisplayTitle('');
       setNote('');
       setSelectedFolderId(null);
+      setPinnedFolderId(null);
       setSelectedTags([]);
       setTagInput('');
       setNewTagInputValue('');
       setIsCreatingNewTag(false);
       setAiSuggestedTags(new Set());
       setPendingNewFolderName(null);
-      aiSuggestedFolderRef.current = { id: null, name: null };
+      setOpenTagPopover(false);
+      setAiSuggestedFolder(NO_SUGGESTED_FOLDER);
     }
   }, [saveLinkDialogOpen, saveLinkDefaultUrl]); // 내부 상태(url 등) 의존성 제어
 
@@ -250,9 +301,8 @@ export function SaveLinkDialog() {
   /**
    * [핸들러] AI 분석 요청
    */
-  const handleAiAnalysis = () => {
-    const trimmedUrl = url.trim();
-    if (!trimmedUrl || !(trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://'))) return;
+  const handleAiAnalysis = async () => {
+    if (!isValidUrl || analysisStatus === 'pending') return;
 
     // KPI: AI 분석을 요청한 시작 시각 기록 (분석 소요 시간 측정용)
     const startedAt = Date.now();
@@ -267,135 +317,155 @@ export function SaveLinkDialog() {
       event_params: { trigger }
     });
 
-    analyzeLinkMutation.mutate(trimmedUrl, {
-      onSuccess: (result: LinkAnalysisResponse) => {
-        // KPI: AI 분석 성공 및 추천 정보 유무, 소요 시간 전송
-        trackEvent(ANALYTICS_EVENTS.LINK_ANALYSIS_COMPLETED, {
-          event_params: {
-            duration_bucket: getSaveDurationBucket(startedAt), // 분석 소요 시간 범위 변환 (예: '3_5s')
-            has_ai_tag: Boolean(result.suggestedTags?.length),
-            has_ai_folder: Boolean(result.suggestedFolder),
-          }
-        });
+    const seq = ++analysisSeqRef.current;
+    setAnalysisStatus('pending');
 
-        // AI 추천 폴더 존재 여부 상태 업데이트 (최종 저장 시 채택률 분석용)
-        aiSuggestedFolderRef.current = {
-          id: result.suggestedFolder?.isExisting ? result.suggestedFolder.memberFolderId ?? null : null,
-          name: result.suggestedFolder && !result.suggestedFolder.isExisting ? result.suggestedFolder.folderName : null,
-        };
-
-        // 제목 → displayTitle 필드에 무조건 매핑 (AI 분석 시 최신 제목으로 덮어씀)
-        if (result.title) {
-          setDisplayTitle(result.title);
+    let result: LinkAnalysisResponse;
+    try {
+      result = await analyzeLinkMutation.mutateAsync(trimmedUrl);
+    } catch (error) {
+      // KPI: AI 분석 실패 정보 및 에러 원인, 소요 시간 전송
+      trackEvent(ANALYTICS_EVENTS.LINK_ANALYSIS_FAILED, {
+        event_params: {
+          duration_bucket: getSaveDurationBucket(startedAt),
+          failure_type: getLinkAnalysisFailureType(error), // 에러 유형 분류 (timeout, network 등)
         }
+      });
+      if (seq !== analysisSeqRef.current) return;
+      setAnalysisStatus('idle');
+      showFailureToast(error, tRef.current('analyzeFailed'));
+      return;
+    }
 
-        // 설명 → note 필드에 무조건 매핑 (AI 분석 시 최신 요약으로 덮어씀)
-        if (result.description) {
-          setNote(result.description);
+    // KPI: AI 분석 성공 및 추천 정보 유무, 소요 시간 전송
+    trackEvent(ANALYTICS_EVENTS.LINK_ANALYSIS_COMPLETED, {
+      event_params: {
+        duration_bucket: getSaveDurationBucket(startedAt), // 분석 소요 시간 범위 변환 (예: '3_5s')
+        has_ai_tag: Boolean(result.suggestedTags?.length),
+        has_ai_folder: Boolean(result.suggestedFolder),
+      }
+    });
+
+    // [핵심] 기다리는 동안 창을 닫거나 주소를 바꿨으면 이 결과는 쓰지 않는다
+    if (seq !== analysisSeqRef.current) return;
+    setAnalysisStatus('done');
+
+    // 제목 → 사용자가 직접 고치지 않았을 때만 AI 제목으로 채움
+    if (result.title && !titleEditedRef.current) {
+      setDisplayTitle(truncateTitle(result.title));
+    }
+
+    // 설명 → note 필드에 무조건 매핑 (AI 분석 시 최신 요약으로 덮어씀)
+    if (result.description) {
+      setNote(result.description);
+    }
+
+    // 태그: 이전 AI 추천 태그를 제거하고 새 추천 적용 (재분석 시 이전 상태 초기화)
+    // 분석을 기다리는 동안 고른 태그도 남도록 최신 선택값을 읽는다
+    const { tags: currentTags, aiTags: prevAiTags } = latestTagsRef.current;
+    const baseTags = currentTags.filter(tag => !prevAiTags.has(tag)); // 수동 선택 태그만 남김
+    const aiTagNames = new Set<string>();
+
+    if (result.suggestedTags?.length) {
+      const tagsToSelect = [...baseTags];
+      for (const tag of result.suggestedTags) {
+        if (!tagsToSelect.includes(tag.tagName)) {
+          tagsToSelect.push(tag.tagName);
         }
+        // 이미 수동으로 선택된 태그가 아닌 경우에만 AI 추천 태그로 기록
+        if (!baseTags.includes(tag.tagName)) {
+          aiTagNames.add(tag.tagName);
+        }
+      }
+      setSelectedTags(tagsToSelect);
+    } else {
+      setSelectedTags(baseTags);
+    }
+    setAiSuggestedTags(aiTagNames);
 
-        // 태그: 이전 AI 추천 태그를 제거하고 새 추천 적용 (재분석 시 이전 상태 초기화)
-        const prevAiTags = aiSuggestedTags;
-        const baseTags = selectedTags.filter(tag => !prevAiTags.has(tag)); // 수동 선택 태그만 남김
-        const aiTagNames = new Set<string>();
+    // 폴더: 이전 AI 추천 상태 초기화 후 새 추천 적용
+    setPinnedFolderId(null);
+    setPendingNewFolderName(null);
+    setAiSuggestedFolder(NO_SUGGESTED_FOLDER);
 
-        if (result.suggestedTags?.length) {
-          const tagsToSelect = [...baseTags];
-          for (const tag of result.suggestedTags) {
-            if (!tagsToSelect.includes(tag.tagName)) {
-              tagsToSelect.push(tag.tagName);
-            }
-            // 이미 수동으로 선택된 태그가 아닌 경우에만 AI 추천 태그로 기록
-            if (!baseTags.includes(tag.tagName)) {
-              aiTagNames.add(tag.tagName);
-            }
-          }
-          setSelectedTags(tagsToSelect);
+    if (result.suggestedFolder) {
+      if (result.suggestedFolder.isExisting && result.suggestedFolder.memberFolderId) {
+        // 1. 기존 폴더 → 바로 선택
+        const aiId = result.suggestedFolder.memberFolderId;
+        setSelectedFolderId(aiId);
+        setAiSuggestedFolder({ id: aiId, name: null });
+        const top3 = (folders ?? []).slice(0, 3).map(f => f.memberFolderId);
+        if (!top3.includes(aiId)) setPinnedFolderId(aiId);
+      } else if (!result.suggestedFolder.isExisting && result.suggestedFolder.folderName) {
+        // 2. AI가 새 폴더라고 했지만, 기존 폴더에 같은 이름이 있는지 확인
+        const existingMatch = (folders ?? []).find(
+          f => f.folderName.trim().toLowerCase() === result.suggestedFolder!.folderName.trim().toLowerCase()
+        );
+        if (existingMatch) {
+          // 3. 같은 이름의 기존 폴더가 있으면 그 폴더를 선택
+          setSelectedFolderId(existingMatch.memberFolderId);
+          setAiSuggestedFolder({ id: existingMatch.memberFolderId, name: null });
+          const top3 = (folders ?? []).slice(0, 3).map(f => f.memberFolderId);
+          if (!top3.includes(existingMatch.memberFolderId)) setPinnedFolderId(existingMatch.memberFolderId);
         } else {
-          setSelectedTags(baseTags);
-        }
-        setAiSuggestedTags(aiTagNames);
-
-        // 폴더: 이전 AI 추천 상태 초기화 후 새 추천 적용
-        setPinnedFolderId(null);
-        setPendingNewFolderName(null);
-
-        if (result.suggestedFolder) {
-          if (result.suggestedFolder.isExisting && result.suggestedFolder.memberFolderId) {
-            // 1. 기존 폴더 → 바로 선택
-            const aiId = result.suggestedFolder.memberFolderId;
-            setSelectedFolderId(aiId);
-            const top3 = (folders ?? []).slice(0, 3).map(f => f.memberFolderId);
-            if (!top3.includes(aiId)) setPinnedFolderId(aiId);
-          } else if (!result.suggestedFolder.isExisting && result.suggestedFolder.folderName) {
-            // 2. AI가 새 폴더라고 했지만, 기존 폴더에 같은 이름이 있는지 확인
-            const existingMatch = (folders ?? []).find(
-              f => f.folderName.trim().toLowerCase() === result.suggestedFolder!.folderName.trim().toLowerCase()
-            );
-            if (existingMatch) {
-              // 3. 같은 이름의 기존 폴더가 있으면 그 폴더를 선택
-              setSelectedFolderId(existingMatch.memberFolderId);
-              const top3 = (folders ?? []).slice(0, 3).map(f => f.memberFolderId);
-              if (!top3.includes(existingMatch.memberFolderId)) setPinnedFolderId(existingMatch.memberFolderId);
-            } else {
-              // 진짜 새 폴더 → 저장 시점까지 생성 보류, UI에만 표시
-              setPendingNewFolderName(result.suggestedFolder.folderName);
-              setSelectedFolderId(null);
-            }
-          }
-        } else {
-          // AI 폴더 추천 없음 → 선택 상태 초기화
+          // 진짜 새 폴더 → 저장 시점까지 생성 보류, UI에만 표시
+          setPendingNewFolderName(result.suggestedFolder.folderName);
+          setAiSuggestedFolder({ id: null, name: result.suggestedFolder.folderName });
           setSelectedFolderId(null);
         }
-      },
-      onError: (error) => {
-        // KPI: AI 분석 실패 정보 및 에러 원인, 소요 시간 전송
-        trackEvent(ANALYTICS_EVENTS.LINK_ANALYSIS_FAILED, {
-          event_params: {
-            duration_bucket: getSaveDurationBucket(startedAt),
-            failure_type: getLinkAnalysisFailureType(error), // 에러 유형 분류 (timeout, network 등)
-          }
-        });
-      },
-    });
+      }
+    } else {
+      // AI 폴더 추천 없음 → 선택 상태 초기화
+      setSelectedFolderId(null);
+    }
   };
 
   /**
    * [핸들러] 북마크 생성 공통 로직
    */
   const saveBookmark = (folderTarget: BookmarkFolderTarget) => {
+    if (isSavingRef.current) return;
+    isSavingRef.current = true;
+    const session = dialogSessionRef.current;
     createBookmarkMutation.mutate(
       {
-        url: url.trim(),
-        displayTitle: displayTitle.trim() || url.trim(),
+        url: trimmedUrl,
+        displayTitle: displayTitle.trim() || truncateTitle(trimmedUrl),
         folderTarget,
         note: note.trim() || undefined,
         tags: selectedTags.length > 0 ? selectedTags.join(',') : undefined,
       },
       {
         onSuccess: (createResponse) => {
-          if (createResponse.created) {
-            // KPI: 최종 북마크 저장 완료 이벤트 전송
-            trackEvent(ANALYTICS_EVENTS.BOOKMARK_SAVED, {
-              event_params: {
-                url_domain: getUrlDomain(url.trim()), // 도메인만 추출 (개인정보 보호)
-                // 최종 저장 시 AI 추천 태그가 포함되었는지 확인
-                has_ai_tag: selectedTags.some((tag) => aiSuggestedTags.has(tag)),
-                // AI 추천 폴더를 사용하여 저장했는지 확인
-                has_ai_folder:
-                  (aiSuggestedFolderRef.current.id !== null &&
-                    folderTarget.type === 'EXISTING' &&
-                    folderTarget.memberFolderId === aiSuggestedFolderRef.current.id) ||
-                  (aiSuggestedFolderRef.current.name !== null &&
-                    folderTarget.type === 'CREATE_IF_ABSENT' &&
-                    folderTarget.folderName === aiSuggestedFolderRef.current.name.trim()),
-                // 다이얼로그가 열린 시점(saveOpenedAtRef.current)부터 저장 완료까지 걸린 총 소요시간 측정
-                duration_bucket: getSaveDurationBucket(saveOpenedAtRef.current),
-              }
-            });
+          if (!createResponse.created) {
+            // 같은 폴더에 이미 있어 저장되지 않았다: 창과 입력한 내용을 그대로 둔다
+            showToast(tRef.current('alreadySaved'), 'error');
+            return;
           }
-          toggleSaveLinkDialog(false);
+          // KPI: 최종 북마크 저장 완료 이벤트 전송
+          trackEvent(ANALYTICS_EVENTS.BOOKMARK_SAVED, {
+            event_params: {
+              url_domain: getUrlDomain(trimmedUrl), // 도메인만 추출 (개인정보 보호)
+              // 최종 저장 시 AI 추천 태그가 포함되었는지 확인
+              has_ai_tag: selectedTags.some((tag) => aiSuggestedTags.has(tag)),
+              // AI 추천 폴더를 사용하여 저장했는지 확인
+              has_ai_folder:
+                (aiSuggestedFolder.id !== null &&
+                  folderTarget.type === 'EXISTING' &&
+                  folderTarget.memberFolderId === aiSuggestedFolder.id) ||
+                (aiSuggestedFolder.name !== null &&
+                  folderTarget.type === 'CREATE_IF_ABSENT' &&
+                  folderTarget.folderName === aiSuggestedFolder.name.trim()),
+              // 다이얼로그가 열린 시점(saveOpenedAtRef.current)부터 저장 완료까지 걸린 총 소요시간 측정
+              duration_bucket: getSaveDurationBucket(saveOpenedAtRef.current),
+            }
+          });
+          showToast(tRef.current('saved'), 'info');
+          // 저장하는 동안 창을 닫고 새로 열었으면 새 창은 그대로 둔다
+          if (session === dialogSessionRef.current) toggleSaveLinkDialog(false);
         },
+        onError: (error) => showFailureToast(error, tRef.current('saveFailed')),
+        onSettled: () => { isSavingRef.current = false; },
       }
     );
   };
@@ -405,8 +475,7 @@ export function SaveLinkDialog() {
    *  폴더 확정과 북마크 저장을 하나의 요청으로 처리
    */
   const handleSave = () => {
-    const trimmedUrl = url.trim();
-    if (!trimmedUrl || !(trimmedUrl.startsWith('http://') || trimmedUrl.startsWith('https://'))) return;
+    if (!isValidUrl) return;
     if (!memberId) return; // 방어 코드: 실제 memberId가 없는 경우 실행 방지
 
     const pendingFolderName = pendingNewFolderName?.trim();
@@ -428,24 +497,47 @@ export function SaveLinkDialog() {
 
   
   /**
-   * [핸들러] 클립보드에서 링크 붙여넣기
+   * [핸들러] 입력한 이름으로 태그를 만들고 선택 (쉼표로 여러 개 입력 가능)
+   * 이미 있는 이름이면 그 태그를 선택한다. 실패하면 안내하고 false를 돌려줘 입력값을 남긴다.
    */
-  /**
-   * [핸들러] 새로운 태그를 직접 생성할 때 호출
-   */
-  const handleCreateNewTag = (tagName: string) => {
-    if (!tagName.trim() || !memberId) return;
+  const createAndSelectTags = async (input: string): Promise<boolean> => {
+    const names = [...new Set(input.split(',').map((name) => name.trim()).filter(Boolean))];
+    if (names.length === 0 || !memberId) return false;
 
-    createTagMutation.mutate(
-      { ownerMemberId: memberId!, tagName: tagName.trim() },
-      {
-        onSuccess: () => {
-          // 태그가 서버에 생성되면, 현재 선택된 태그 목록에도 추가
-          setSelectedTags((prev) => [...prev, tagName.trim()]);
-        },
-      }
-    );
+    const session = dialogSessionRef.current;
+    try {
+      await Promise.all(names
+        .filter((tagName) => !existingTagsList.includes(tagName))
+        .map((tagName) => createTagMutation.mutateAsync({ ownerMemberId: memberId, tagName })));
+    } catch (error) {
+      if (session === dialogSessionRef.current) showFailureToast(error, tRef.current('tagFailed'));
+      return false;
+    }
+    if (session !== dialogSessionRef.current) return false;
+    setSelectedTags((prev) => [...prev, ...names.filter((name) => !prev.includes(name))]);
+    return true;
   };
+
+  /** [핸들러] 태그 검색창에서 Enter */
+  const handleTagSearchEnter = async () => {
+    if (await createAndSelectTags(tagInput)) {
+      setTagInput('');
+      setOpenTagPopover(false);
+    }
+  };
+
+  /** [핸들러] 새 태그 입력칸에서 Enter 또는 확인 버튼 */
+  const handleNewTagSubmit = async () => {
+    if (await createAndSelectTags(newTagInputValue)) {
+      setIsCreatingNewTag(false);
+      setNewTagInputValue('');
+    }
+  };
+
+  // 지금 고른 폴더가 AI가 추천한 폴더인지
+  const isAiFolderSelected = pendingNewFolderName !== null
+    ? pendingNewFolderName === aiSuggestedFolder.name
+    : selectedFolderId !== null && selectedFolderId === aiSuggestedFolder.id;
 
   // 상단에 표시할 폴더 목록 (최대 3개)
   // pinnedFolderId가 있으면 그 폴더를 1번 자리에 고정하고 나머지를 채움
@@ -565,7 +657,7 @@ export function SaveLinkDialog() {
                   />
                 </div>
               </div>
-              {url.trim() && !(url.startsWith('http://') || url.startsWith('https://')) && (
+              {trimmedUrl && !isValidUrl && (
                 <p className="text-[10px] text-red-500 dark:text-red-400 font-medium flex items-center gap-1 mt-1 ml-10">
                   <span className="material-symbols-outlined !text-[12px]">error</span>
                   URL must start with http:// or https://
@@ -580,7 +672,7 @@ export function SaveLinkDialog() {
                   <span className={`material-symbols-outlined !text-[12px] opacity-100 ${theme.accentPurple}`}>title</span>
                   <label className="block text-[10px] font-bold text-gray-900 dark:text-white/90 uppercase tracking-[0.15em]">TITLE</label>
                 </div>
-                {analyzeUrlMutation.isPending && (
+                {isFetchingTitle && (
                   <span className="text-[9px] text-violet-500 animate-pulse flex items-center gap-1 font-medium">
                     <Spinner className="h-2.5 w-2.5 border-[1.5px]" />
                     Fetching title...
@@ -593,6 +685,7 @@ export function SaveLinkDialog() {
                 placeholder="Link Title"
                 value={displayTitle}
                 onChange={(e) => {
+                  titleEditedRef.current = true;
                   setDisplayTitle(e.target.value);
                 }}
               />
@@ -602,10 +695,10 @@ export function SaveLinkDialog() {
             <div className="flex justify-center w-full max-tablet-lg:py-1">
               <button
                 onClick={handleAiAnalysis}
-                disabled={!url.trim() || !(url.startsWith('http://') || url.startsWith('https://')) || analyzeLinkMutation.isPending}
+                disabled={!isValidUrl || analysisStatus === 'pending'}
                 className={`w-full py-2.5 px-5 rounded-lg ${theme.premiumGradient} text-white font-bold text-xs ${theme.elevatedShadow} hover:shadow-lg hover:brightness-105 transition-all duration-300 flex items-center justify-center gap-2 group border-t border-white/20 disabled:opacity-50 disabled:cursor-not-allowed`}
               >
-                {analyzeLinkMutation.isPending ? (
+                {analysisStatus === 'pending' ? (
                   <>
                     <Spinner />
                     Analyzing...
@@ -626,7 +719,7 @@ export function SaveLinkDialog() {
                   <span className={`material-symbols-outlined !text-[12px] opacity-100 ${theme.accentPurple}`}>folder</span>
                   <label className="block text-[10px] font-bold text-gray-900 dark:text-white/90 uppercase tracking-[0.15em]">Folder</label>
                 </div>
-                {analyzeLinkMutation.isSuccess && analyzeLinkMutation.data?.suggestedFolder && (
+                {isAiFolderSelected && (
                   <span className="text-[8px] text-violet-600 dark:text-purple-400 flex items-center gap-1 font-bold bg-white dark:bg-gray-800 px-1.5 py-0.5 rounded-full border border-violet-100 dark:border-purple-900/50 shadow-sm animate-in fade-in zoom-in duration-300">
                     <span className="material-symbols-outlined !text-[10px]">smart_toy</span>
                     AI Recommended
@@ -757,9 +850,9 @@ export function SaveLinkDialog() {
                   2. '선택하지 않은' 기존 태그들은 앞의 8개까지만 "추천"으로 보여줍니다.
                   3. 나머지는 'Add tag' 버튼을 통해 검색해서 찾도록 유도합니다.
                 */}
-                {/* AI 추천 태그 (새 태그, isExisting: false) 먼저 표시 */}
+                {/* 아직 태그 목록에 없는 선택 태그(AI가 추천한 새 태그, 방금 만든 태그) 먼저 표시 */}
                 {selectedTags
-                  .filter(tag => aiSuggestedTags.has(tag) && !existingTagsList.includes(tag))
+                  .filter(tag => !existingTagsList.includes(tag))
                   .map((tag) => (
                     <button
                       type="button"
@@ -767,7 +860,7 @@ export function SaveLinkDialog() {
                       onClick={() => toggleTagSelection(tag)}
                       className={`${styles.tagChip} bg-violet-50 dark:bg-purple-900/30 text-violet-700 dark:text-purple-300 border-violet-300 dark:border-purple-600 shadow-sm font-semibold cursor-pointer ring-1 ring-violet-200 dark:ring-purple-900/50`}
                     >
-                      <span className="material-symbols-outlined !text-[12px] mr-1">auto_awesome</span>
+                      {aiSuggestedTags.has(tag) && <span className="material-symbols-outlined !text-[12px] mr-1">auto_awesome</span>}
                       {tag}
                     </button>
                   ))}
@@ -802,10 +895,9 @@ export function SaveLinkDialog() {
                       className="text-[11px] outline-none text-[#1e293b] dark:text-gray-200 w-16 tablet-lg:w-20 bg-transparent placeholder-slate-400 font-medium"
                       autoFocus
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' && newTagInputValue.trim()) {
-                           handleCreateNewTag(newTagInputValue);
-                           setIsCreatingNewTag(false);
-                           setNewTagInputValue('');
+                        // 한글 조합 중의 Enter는 글자 확정용이라 무시한다
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                           void handleNewTagSubmit();
                         } else if (e.key === 'Escape') {
                            setIsCreatingNewTag(false);
                            setNewTagInputValue('');
@@ -814,13 +906,7 @@ export function SaveLinkDialog() {
                     />
                     <div className="flex items-center gap-0.5 pl-1.5 border-l border-slate-200 dark:border-gray-600">
                       <button
-                        onClick={() => {
-                          if (newTagInputValue.trim()) {
-                            handleCreateNewTag(newTagInputValue);
-                            setIsCreatingNewTag(false);
-                            setNewTagInputValue('');
-                          }
-                        }}
+                        onClick={() => void handleNewTagSubmit()}
                         className="text-violet-600 dark:text-purple-400 hover:text-violet-800 dark:hover:text-purple-300 transition-colors flex items-center justify-center p-0.5"
                       >
                         <span className="material-symbols-outlined !text-[14px]">check</span>
@@ -860,9 +946,8 @@ export function SaveLinkDialog() {
                         placeholder="Search or create..." 
                         className="w-full text-[11px] font-medium outline-none bg-transparent placeholder-slate-400 text-slate-700 dark:text-gray-200"
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' && tagInput.trim()) {
-                            setTagInput('');
-                            setOpenTagPopover(false);
+                          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                            void handleTagSearchEnter();
                           }
                         }}
                       />
@@ -924,14 +1009,14 @@ export function SaveLinkDialog() {
                   <span className={`material-symbols-outlined !text-[12px] opacity-100 ${theme.accentPurple}`}>edit</span>
                   <label className="block text-[10px] font-bold text-gray-900 dark:text-white/90 uppercase tracking-[0.15em]">NOTE</label>
                 </div>
-                {(analyzeLinkMutation.isPending || analyzeLinkMutation.isSuccess) && (
+                {analysisStatus !== 'idle' && (
                   <button
                     onClick={handleAiAnalysis}
-                    disabled={!url.trim() || !(url.startsWith('http://') || url.startsWith('https://')) || analyzeLinkMutation.isPending}
+                    disabled={!isValidUrl || analysisStatus === 'pending'}
                     className="flex items-center gap-1 text-[8.5px] text-violet-600 hover:text-violet-500 transition-colors font-bold group disabled:opacity-50 disabled:cursor-not-allowed animate-in fade-in slide-in-from-right-2 duration-300"
                   >
                     <span className="material-symbols-outlined !text-[11px] text-violet-600">auto_awesome</span>
-                    {analyzeLinkMutation.isPending ? 'Generating...' : 'Regenerate AI Summary'}
+                    {analysisStatus === 'pending' ? 'Generating...' : 'Regenerate AI Summary'}
                   </button>
                 )}
               </div>
@@ -954,7 +1039,7 @@ export function SaveLinkDialog() {
               </button>
               <button
                 onClick={handleSave}
-                disabled={!url.trim() || !(url.startsWith('http://') || url.startsWith('https://')) || createBookmarkMutation.isPending}
+                disabled={!isValidUrl || createBookmarkMutation.isPending}
                 className={`${styles.btnGradient} text-xs max-tablet-lg:text-[15px] font-bold px-6 max-tablet-lg:w-full py-2.5 max-tablet-lg:py-3.5 rounded-xl transition-all flex justify-center items-center gap-2 transform hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50 disabled:cursor-not-allowed shadow-lg max-tablet-lg:shadow-[0_4px_12px_rgba(124,58,237,0.2)]`}
               >
                 {createBookmarkMutation.isPending ? 'Saving...' : 'Save Link'}

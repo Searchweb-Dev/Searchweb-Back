@@ -2,7 +2,7 @@
  * 고정 영어 루트(/en)의 서버 오류 알림 언어 시험 (명세 2.6절, 설계 5절 — PR 리뷰 X3)
  * - 실제 배포처럼 영어 루트 레이아웃은 "서버"에서만 평가하고(별도 모듈 공간), 브라우저 쪽에는
  *   레이아웃이 I18nProvider에 넘기는 props(JSON 직렬화)만 전달한다.
- * - 로그인 사용자가 /en 하단 바 "New Folder" → 폴더 만들기 → 서버 오류(F002) → 전역 알림창이 영어여야 한다.
+ * - 로그인 사용자가 /en 하단 바 "New Folder" → 폴더 만들기 → 서버 오류(F002) → 실패 안내(토스트)가 영어여야 한다.
  */
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -108,10 +108,11 @@ afterEach(() => {
 });
 
 describe('고정 영어 루트 서버 오류 알림 (리뷰 X3)', () => {
-  test('/en 하단 바 폴더 만들기 → 서버 오류 F002 → 알림창 영어 문구', async () => {
+  test('/en 하단 바 폴더 만들기 → 서버 오류 F002 → 토스트 영어 문구', async () => {
     mockPathname = '/en';
     await createFolderFromBottomBar(serverProviderProps('@/app/(en)/layout'));
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('A folder with this name already exists.'));
+    await waitFor(() => expect(useToastStore.getState().toasts.map((toast) => toast.message)).toEqual(['A folder with this name already exists.']));
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 
   test('영어 메시지 모듈은 불러오기만으로 표를 등록하지 않고, loadMessages(en)가 등록한다', async () => {
@@ -131,6 +132,7 @@ describe('고정 영어 루트 서버 오류 알림 (리뷰 X3)', () => {
   test('한국어 루트(/)는 그대로 서버 한국어 문구', async () => {
     mockPathname = '/';
     await createFolderFromBottomBar(serverProviderProps('@/app/(ko)/layout'));
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('이미 존재하는 폴더명입니다.'));
+    await waitFor(() => expect(useToastStore.getState().toasts.map((toast) => toast.message)).toEqual(['이미 존재하는 폴더명입니다.']));
+    expect(alertSpy).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.OffsetDateTime;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -27,6 +28,19 @@ public class MemberTag {
     private Long ownerMemberId;
     @Column(name = "tag_name")
     private String tagName;
+    @Column(name = "deleted_at")
+    private OffsetDateTime deletedAt;
+    @Column(name = "deleted_by_member_id")
+    private Long deletedByMemberId;
+
+    public boolean isDeleted() {
+        return deletedAt != null;
+    }
+
+    public void softDelete(Long memberId) {
+        this.deletedAt = OffsetDateTime.now();
+        this.deletedByMemberId = memberId;
+    }
 
     public void changeName(String tagName) {
         if (tagName == null || tagName.isBlank()) {

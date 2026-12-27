@@ -87,16 +87,12 @@ public class BookmarkApiController {
     public ResponseEntity<ApiResponse<Long>> updateBookmark(
             @CurrentMemberId Long memberId,
             @PathVariable Long bookmarkId,
-            @RequestBody BookmarkRequests.UpdateDto request) {
+            @Valid @RequestBody BookmarkRequests.UpdateDto request) {
         
         Long updatedBookmarkId = bookmarkService.updateBookmark(
             memberId, 
-            bookmarkId, 
-            request.getMemberFolderId(),
-            request.getDisplayTitle(),
-            request.getNote(),
-            request.getPrimaryCategoryId(),
-            request.getTags()
+            bookmarkId,
+            request.toCommand()
         );
         return ResponseEntity.ok(ApiResponse.success(updatedBookmarkId));
     }

@@ -6,6 +6,7 @@ import com.web.SearchWeb.bookmark.domain.Bookmark;
 import com.web.SearchWeb.bookmark.domain.Link;
 import com.web.SearchWeb.bookmark.service.command.BookmarkSearchCommand;
 import com.web.SearchWeb.bookmark.service.command.BookmarkFolderTarget;
+import com.web.SearchWeb.bookmark.service.command.BookmarkUpdateCommand;
 
 
 public interface BookmarkService {
@@ -20,8 +21,7 @@ public interface BookmarkService {
     BookmarkSearchResponse selectBookmarkList(BookmarkSearchCommand command);
     
     //북마크 수정
-    Long updateBookmark(Long memberId, Long bookmarkId, Long memberFolderId, String displayTitle,
-                       String note, Long primaryCategoryId, String tags);
+    Long updateBookmark(Long memberId, Long bookmarkId, BookmarkUpdateCommand command);
 
     //북마크 삭제
     Long deleteBookmark(Long memberId, Long bookmarkId);

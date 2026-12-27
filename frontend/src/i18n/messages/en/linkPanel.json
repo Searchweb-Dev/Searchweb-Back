@@ -1,5 +1,17 @@
 {
   "moveFolder": "Move to folder",
   "count": "{count, plural, one {# link} other {# links}}",
-  "moveCount": "{count, plural, one {# item} other {# items}}"
+  "moveCount": "{count, plural, one {# item} other {# items}}",
+  "saved": "Link saved.",
+  "alreadySaved": "This link is already in this folder.",
+  "saveFailed": "Couldn't save the link. Please try again.",
+  "analyzeFailed": "AI analysis failed. Please try again.",
+  "titleFetchFailed": "Couldn't get the title. Please enter one.",
+  "tagFailed": "Couldn't create the tag. Please try again.",
+  "updateFailed": "Couldn't save changes. Please try again.",
+  "deleteFailed": "Couldn't delete the link. Please try again.",
+  "bulkMoved": "{count, plural, one {# link} other {# links}} moved.",
+  "bulkMovePartial": "{succeeded} moved, {failed} failed.",
+  "bulkDeleted": "{count, plural, one {# link} other {# links}} deleted.",
+  "bulkDeletePartial": "{succeeded} deleted, {failed} failed."
 }

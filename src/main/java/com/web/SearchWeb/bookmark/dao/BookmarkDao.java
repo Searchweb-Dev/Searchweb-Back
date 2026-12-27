@@ -4,6 +4,7 @@ import com.web.SearchWeb.bookmark.domain.Bookmark;
 import com.web.SearchWeb.bookmark.domain.Link;
 import com.web.SearchWeb.bookmark.dto.MemberTagResultDto;
 import com.web.SearchWeb.bookmark.service.command.BookmarkSearchCommand;
+import com.web.SearchWeb.bookmark.service.command.BookmarkUpdateCommand;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
@@ -29,7 +30,8 @@ public interface BookmarkDao {
     int countBookmarkList(BookmarkSearchCommand searchCommand);
 
     //북마크 수정
-    int updateBookmark(Bookmark bookmark);
+    int updateBookmark(@Param("memberId") Long memberId, @Param("bookmarkId") Long bookmarkId,
+                       @Param("command") BookmarkUpdateCommand command);
 
     //북마크 삭제
     int deleteBookmark(@Param("memberId") Long memberId, @Param("bookmarkId") Long bookmarkId);
@@ -65,6 +67,9 @@ public interface BookmarkDao {
 
     // 북마크-태그 연결 일괄 추가 (Bulk Insert)
     int insertBookmarkTags(@Param("bookmarkId") Long bookmarkId, @Param("tagIds") List<Long> tagIds);
+
+    // 태그 하나를 모든 북마크에서 떼기
+    int deleteTagFromBookmarks(@Param("memberId") Long memberId, @Param("tagId") Long tagId);
 
     // 폴더 내 활성 북마크 존재 여부
     boolean existsActiveBookmarkInFolder(Long memberFolderId);

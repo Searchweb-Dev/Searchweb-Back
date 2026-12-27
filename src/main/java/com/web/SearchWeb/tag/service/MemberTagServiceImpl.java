@@ -1,8 +1,11 @@
 package com.web.SearchWeb.tag.service;
 
+import com.web.SearchWeb.bookmark.dao.BookmarkDao;
 import com.web.SearchWeb.tag.dao.MemberTagJpaDao;
 import com.web.SearchWeb.tag.domain.MemberTag;
+import com.web.SearchWeb.tag.error.TagErrorCode;
 import com.web.SearchWeb.tag.error.TagException;
+import com.web.SearchWeb.tag.support.TagNames;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -13,23 +16,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class MemberTagServiceImpl implements MemberTagService {
 
     private final MemberTagJpaDao memberTagJpaDao;
+    private final BookmarkDao bookmarkDao;
 
     @Override
     @Transactional
     public Long create(Long memberId, Long ownerMemberId, String tagName) {
         validateOwner(memberId, ownerMemberId);
-        validateTagName(tagName);
-
-        if (memberTagJpaDao.existsByOwnerMemberIdAndTagName(ownerMemberId, tagName)) {
-            throw new IllegalArgumentException("Tag already exists.");
-        }
-
-        MemberTag tag = MemberTag.builder()
-            .ownerMemberId(ownerMemberId)
-            .tagName(tagName)
-            .build();
-
-        return memberTagJpaDao.save(tag).getMemberTagId();
+        // 이미 있는 이름이면 그 태그를, 지운 이름이면 되살린 태그를 돌려준다
+        return bookmarkDao.insertAndSelectTags(ownerMemberId, List.of(TagNames.normalize(tagName)))
+            .get(0)
+            .getMemberTagId();
     }
 
     @Override
@@ -42,16 +38,20 @@ public class MemberTagServiceImpl implements MemberTagService {
     @Transactional(readOnly = true)
     public List<MemberTag> listByOwner(Long memberId, Long ownerMemberId) {
         validateOwner(memberId, ownerMemberId);
-        return memberTagJpaDao.findAllByOwnerMemberId(ownerMemberId);
+        return memberTagJpaDao.findAllByOwnerMemberIdAndDeletedAtIsNullOrderByMemberTagIdAsc(ownerMemberId);
     }
 
     @Override
     @Transactional
     public void update(Long memberId, Long memberTagId, String tagName) {
         MemberTag tag = getOwnedTag(memberId, memberTagId);
-        validateTagName(tagName);
+        String newName = TagNames.normalize(tagName);
+        // 지운 태그도 이름을 차지하고 있어 함께 확인한다
+        if (memberTagJpaDao.existsByOwnerMemberIdAndTagNameAndMemberTagIdNot(tag.getOwnerMemberId(), newName, memberTagId)) {
+            throw new TagException(TagErrorCode.DUPLICATE_TAG_NAME);
+        }
 
-        tag.changeName(tagName);
+        tag.changeName(newName);
     }
 
     @Override
@@ -60,12 +60,16 @@ public class MemberTagServiceImpl implements MemberTagService {
         // 이미 없는 태그의 삭제는 성공으로 본다
         memberTagJpaDao.findById(memberTagId).ifPresent(tag -> {
             validateOwner(memberId, tag.getOwnerMemberId());
-            memberTagJpaDao.delete(tag);
+            if (!tag.isDeleted()) {
+                bookmarkDao.deleteTagFromBookmarks(memberId, memberTagId);
+                tag.softDelete(memberId);
+            }
         });
     }
 
     private MemberTag getOwnedTag(Long memberId, Long memberTagId) {
         MemberTag tag = memberTagJpaDao.findById(memberTagId)
+            .filter(found -> !found.isDeleted())
             .orElseThrow(TagException.NotFound::new);
         validateOwner(memberId, tag.getOwnerMemberId());
         return tag;
@@ -74,12 +78,6 @@ public class MemberTagServiceImpl implements MemberTagService {
     private void validateOwner(Long memberId, Long ownerMemberId) {
         if (memberId == null || !memberId.equals(ownerMemberId)) {
             throw new TagException.Forbidden();
-        }
-    }
-
-    private void validateTagName(String tagName) {
-        if (tagName == null || tagName.isBlank()) {
-            throw new IllegalArgumentException("tagName must not be blank");
         }
     }
 }

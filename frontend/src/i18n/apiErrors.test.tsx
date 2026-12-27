@@ -20,6 +20,9 @@ import { koMessages, loadMessages } from './messages';
 /** 명세 v0.2.1 부록 A 영어 문구(34개) + 화면이 만드는 AUTH_EXPIRED(설계 5절) */
 const SPEC_EN: Record<string, string> = {
   C001: 'Please log in to continue.',
+  C002: 'Please check your input and try again.',
+  C003: "We couldn't find what you requested.",
+  C004: "This request isn't supported.",
   C006: 'Something went wrong on our side. Please try again.',
   A001: 'Please log in to continue.',
   A002: 'Your session has expired. Please log in again.',
@@ -45,8 +48,11 @@ const SPEC_EN: Record<string, string> = {
   B002: 'Link not found.',
   B003: "You don't have permission to change this link.",
   B004: 'Please choose a valid folder.',
+  B005: 'Titles can be up to 255 characters.',
   T001: 'Tag not found.',
   T002: "You don't have permission to access this tag.",
+  T003: 'Tags can be up to 50 characters.',
+  T004: 'This tag name is already in use.',
   LA001: 'Please enter a valid URL.',
   LA002: "We couldn't load this page.",
   LA003: 'AI analysis is unavailable right now.',
@@ -146,11 +152,11 @@ describe('백엔드 ErrorCode 대조 (설계 Q-10)', () => {
     return codes;
   }
 
-  test('관리자 code(ADM*) 2개를 뺀 서버 code 36개 = 영어 표의 code(AUTH_EXPIRED 제외)', () => {
+  test('관리자 code(ADM*) 2개를 뺀 서버 code 42개 = 영어 표의 code(AUTH_EXPIRED 제외)', () => {
     const codes = backendCodes();
-    expect(codes).toHaveLength(38);
+    expect(codes).toHaveLength(44);
     const user = codes.filter((c) => !c.startsWith('ADM')).sort();
-    expect(user).toHaveLength(36);
+    expect(user).toHaveLength(42);
     const table = Object.keys(apiErrorsEn).filter((c) => c !== 'AUTH_EXPIRED').sort();
     expect(table).toEqual(user);
   });

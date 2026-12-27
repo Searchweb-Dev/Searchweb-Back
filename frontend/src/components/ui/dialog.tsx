@@ -51,6 +51,7 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
@@ -64,6 +65,12 @@ function DialogContent({
           "bg-background data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 outline-none sm:max-w-lg",
           className
         )}
+        onInteractOutside={(event) => {
+          // 알림(Toaster)을 누른 것은 창 바깥을 누른 것으로 보지 않는다: 입력한 내용이 사라지지 않게 창을 유지한다
+          const target = event.detail.originalEvent.target
+          if (target instanceof Element && target.closest("[data-toaster]")) event.preventDefault()
+          else onInteractOutside?.(event)
+        }}
         {...props}
       >
         {children}

@@ -116,3 +116,19 @@ test('unknown create outcome waits for refresh and does not claim a failed refre
   expect(screen.getByRole('switch', { name: 'Pin to Top' })).toHaveAttribute('aria-checked', 'true');
   expect(screen.getByLabelText('Folder Name')).toHaveValue('New');
 });
+
+test('같은 이름의 폴더가 있으면 서버가 준 이유를 보여 주고 입력을 남긴다', async () => {
+  mutate.mockImplementation((_v, opts) => opts.onError(new ApiError({ status: 400, code: 'F002', message: '이미 존재하는 폴더명입니다.' })));
+  openAndSubmit();
+  await waitFor(() => expect(useToastStore.getState().toasts[0]?.message).toBe('이미 존재하는 폴더명입니다.'));
+  expect(screen.getByLabelText('Folder Name')).toHaveValue('New');
+});
+
+test('닫았다 다시 열면 폴더 이름이 비어 있다', () => {
+  useUIStore.setState({ createFolderDialogOpen: true });
+  render(<CreateFolderDialog />);
+  fireEvent.change(screen.getByLabelText('Folder Name'), { target: { value: 'Draft' } });
+  act(() => useUIStore.getState().toggleCreateFolderDialog(false));
+  act(() => useUIStore.getState().toggleCreateFolderDialog(true));
+  expect(screen.getByLabelText('Folder Name')).toHaveValue('');
+});

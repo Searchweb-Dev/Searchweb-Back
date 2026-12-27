@@ -269,18 +269,18 @@
     </insert>
 
 
-    <!-- 북마크 수정 -->
-    <update id="updateBookmark" parameterType="com.web.SearchWeb.bookmark.domain.Bookmark">
+    <!-- 북마크 수정 (보내지 않은 항목은 기존 값 유지) -->
+    <update id="updateBookmark" parameterType="map">
         UPDATE member_saved_link
         SET
-            display_title = #{displayTitle},
-            note = #{note},
-            member_folder_id = COALESCE(#{memberFolderId, jdbcType=INTEGER}, member_folder_id),
-            primary_category_id = #{primaryCategoryId},
+            display_title = COALESCE(#{command.displayTitle, jdbcType=VARCHAR}, display_title),
+            member_folder_id = COALESCE(#{command.memberFolderId, jdbcType=INTEGER}, member_folder_id),
+            <if test="command.noteSent">note = #{command.note, jdbcType=VARCHAR},</if>
+            <if test="command.categorySent">primary_category_id = #{command.primaryCategoryId, jdbcType=INTEGER},</if>
             updated_at = now(),
-            updated_by_member_id = #{createdByMemberId}
+            updated_by_member_id = #{memberId}
         WHERE member_saved_link_id = #{bookmarkId}
-        AND created_by_member_id = #{createdByMemberId}
+        AND created_by_member_id = #{memberId}
         AND deleted_at IS NULL
     </update>
 
@@ -352,6 +352,15 @@
         ON CONFLICT (member_saved_link_id, member_tag_id) 
         DO UPDATE SET deleted_at = NULL, updated_at = now()
     </insert>
+
+    <!-- 태그 하나를 모든 북마크에서 떼기 (soft delete) -->
+    <update id="deleteTagFromBookmarks" parameterType="map">
+        UPDATE member_saved_link_tag
+        SET deleted_at = now(),
+            deleted_by_member_id = #{memberId}
+        WHERE member_tag_id = #{tagId}
+        AND deleted_at IS NULL
+    </update>
 
     <!-- 폴더 내 활성 북마크 존재 여부 확인 -->
     <select id="existsActiveBookmarkInFolder" parameterType="long" resultType="boolean">
