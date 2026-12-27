@@ -48,7 +48,7 @@ class LinkAnalysisPromptGoldenTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        service = new LinkAnalysisServiceImpl(null, null, null, null, null, null);
+        service = new LinkAnalysisServiceImpl(null, null, null, null, null, null, null);
         injectPromptResources(service);
         Method init = LinkAnalysisServiceImpl.class.getDeclaredMethod("init");
         init.setAccessible(true);

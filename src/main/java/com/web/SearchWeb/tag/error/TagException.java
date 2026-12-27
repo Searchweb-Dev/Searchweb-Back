@@ -16,4 +16,10 @@ public class TagException extends BusinessException {
         }
     }
 
+    public static class Forbidden extends TagException {
+        public Forbidden() {
+            super(TagErrorCode.TAG_FORBIDDEN);
+        }
+    }
+
 }

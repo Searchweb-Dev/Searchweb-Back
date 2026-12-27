@@ -1,6 +1,7 @@
 package com.web.SearchWeb.tag.controller;
 
 import com.web.SearchWeb.config.common.ApiResponse;
+import com.web.SearchWeb.config.security.CurrentMemberId;
 import com.web.SearchWeb.tag.controller.dto.MemberTagDto;
 import com.web.SearchWeb.tag.domain.MemberTag;
 import com.web.SearchWeb.tag.service.MemberTagService;
@@ -27,8 +28,11 @@ public class MemberTagController {
 
     // 생성
     @PostMapping
-    public ResponseEntity<ApiResponse<Long>> create(@RequestBody MemberTagDto.CreateRequest req) {
-        Long tagId = memberTagService.create(req.getOwnerMemberId(), req.getTagName());
+    public ResponseEntity<ApiResponse<Long>> create(
+        @CurrentMemberId Long memberId,
+        @RequestBody MemberTagDto.CreateRequest req
+    ) {
+        Long tagId = memberTagService.create(memberId, req.getOwnerMemberId(), req.getTagName());
         return ResponseEntity
             .status(HttpStatus.CREATED)
             .body(ApiResponse.success(tagId));
@@ -36,15 +40,18 @@ public class MemberTagController {
 
     // 단건 조회
     @GetMapping("/{tagId}")
-    public ResponseEntity<ApiResponse<MemberTagDto.Response>> get(@PathVariable Long tagId) {
-        MemberTag tag = memberTagService.get(tagId);
+    public ResponseEntity<ApiResponse<MemberTagDto.Response>> get(@CurrentMemberId Long memberId, @PathVariable Long tagId) {
+        MemberTag tag = memberTagService.get(memberId, tagId);
         return ResponseEntity.ok(ApiResponse.success(MemberTagDto.Response.from(tag)));
     }
 
     // 목록 조회
     @GetMapping("/owners/{ownerMemberId}")
-    public ResponseEntity<ApiResponse<List<MemberTagDto.Response>>> list(@PathVariable Long ownerMemberId) {
-        List<MemberTagDto.Response> responses = memberTagService.listByOwner(ownerMemberId)
+    public ResponseEntity<ApiResponse<List<MemberTagDto.Response>>> list(
+        @CurrentMemberId Long memberId,
+        @PathVariable Long ownerMemberId
+    ) {
+        List<MemberTagDto.Response> responses = memberTagService.listByOwner(memberId, ownerMemberId)
             .stream()
             .map(MemberTagDto.Response::from)
             .collect(Collectors.toList());
@@ -54,17 +61,18 @@ public class MemberTagController {
     // 수정
     @PutMapping("/{tagId}")
     public ResponseEntity<ApiResponse<Void>> update(
+        @CurrentMemberId Long memberId,
         @PathVariable Long tagId,
         @RequestBody MemberTagDto.UpdateRequest req
     ) {
-        memberTagService.update(tagId, req.getTagName());
+        memberTagService.update(memberId, tagId, req.getTagName());
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
     // 삭제
     @DeleteMapping("/{tagId}")
-    public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long tagId) {
-        memberTagService.delete(tagId);
+    public ResponseEntity<ApiResponse<Void>> delete(@CurrentMemberId Long memberId, @PathVariable Long tagId) {
+        memberTagService.delete(memberId, tagId);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

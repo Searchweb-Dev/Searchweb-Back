@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class LinkAnalysisServiceImplContextLevelTest {
 
-    private final LinkAnalysisServiceImpl service = new LinkAnalysisServiceImpl(null, null, null, null, null, null);
+    private final LinkAnalysisServiceImpl service = new LinkAnalysisServiceImpl(null, null, null, null, null, null, null);
 
     @Test
     void determinesLowContextWhenCustomFoldersAreBelowThreshold() {
