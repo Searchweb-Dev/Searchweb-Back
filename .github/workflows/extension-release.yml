@@ -1,0 +1,82 @@
+name: Extension Release
+
+# dev에 머지된 확장의 버전이 스토어보다 높으면 크롬 웹 스토어에 올리고 심사에 제출한다.
+# 설정 방법과 상태별 동작: docs/specs/extension-auto-release.md
+# 공개 저장소이므로 pull_request, pull_request_target으로는 절대 실행하지 않는다.
+on:
+  push:
+    branches: [ "dev" ]
+    paths:
+      - "chrome-extension/**"
+      - ".github/workflows/extension-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Extension test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: chrome-extension
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - name: Test
+        run: npm test
+
+      - name: Check locales
+        run: npm run check:locales
+
+      - name: Build
+        run: npm run build:chrome:prod
+
+  submit:
+    name: Submit to Chrome Web Store
+    needs: build
+    # 다른 브랜치에서 수동 실행하면 테스트와 빌드만 한다. Environment도 dev만 허용하도록 설정한다.
+    if: github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: chrome-web-store
+    # 제출 도중에 취소하지 않는다.
+    concurrency:
+      group: extension-release-submit
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: chrome-extension
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      # 외부 패키지가 없어 같은 커밋에서 다시 빌드해도 내용이 같다.
+      - name: Package
+        run: |
+          npm run build:chrome:prod
+          cd dist/chrome
+          zip -q -r -X "$RUNNER_TEMP/relink-chrome.zip" .
+
+      # 비밀값은 이 단계에만 준다.
+      - name: Upload and submit for review
+        env:
+          CWS_SERVICE_ACCOUNT_JSON: ${{ secrets.CWS_SERVICE_ACCOUNT_JSON }}
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+        run: node scripts/publish-chrome.mjs "$RUNNER_TEMP/relink-chrome.zip" dist/chrome/manifest.json
