@@ -32,7 +32,8 @@ before(async () => {
     for await (const chunk of req) chunks.push(chunk);
     const kind = req.url === "/token" ? "token" : /:(\w+)(\?|$)/.exec(req.url)?.[1];
     calls.push({ kind, method: req.method, url: req.url, headers: req.headers, body: Buffer.concat(chunks) });
-    const queue = replies[kind];
+    // 제출한 뒤의 상태 조회에는 confirm 응답을 쓴다.
+    const queue = replies[kind === "fetchStatus" && calls.some((call) => call.kind === "publish") ? "confirm" : kind];
     const [status, body] = Array.isArray(queue[0]) ? (queue.length > 1 ? queue.shift() : queue[0]) : queue;
     if (status === 0) return req.socket.destroy();
     res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -54,7 +55,8 @@ beforeEach(() => {
     token: [200, { access_token: TOKEN }],
     fetchStatus: [200, { publishedItemRevisionStatus: revision("1.0.0") }],
     upload: [200, { uploadState: "SUCCEEDED", crxVersion: "1.1.0" }],
-    publish: [200, { state: "PENDING_REVIEW" }]
+    publish: [200, { state: "PENDING_REVIEW" }],
+    confirm: [200, { publishedItemRevisionStatus: revision("1.0.0"), submittedItemRevisionStatus: revision("1.1.0", "PENDING_REVIEW") }]
   };
 });
 
@@ -93,7 +95,7 @@ test("버전 비교는 숫자로 하고 뒤의 0은 무시한다", () => {
 test("공개된 버전보다 높으면 업로드하고 심사에 한 번씩 제출한다", async (t) => {
   const { code, output, kinds } = await run(t);
   assert.equal(code, 0);
-  assert.deepEqual(kinds, ["token", "fetchStatus", "upload", "publish"]);
+  assert.deepEqual(kinds, ["token", "fetchStatus", "upload", "publish", "fetchStatus"]);
   assert.match(output, /심사에 제출했습니다/);
 
   const [token, status, upload, publish] = calls;
@@ -120,7 +122,7 @@ for (const state of ["REJECTED", "CANCELLED"]) {
     replies.fetchStatus[1].submittedItemRevisionStatus = revision("1.0.5", state);
     const { code, kinds } = await run(t);
     assert.equal(code, 0);
-    assert.deepEqual(kinds, ["token", "fetchStatus", "upload", "publish"]);
+    assert.deepEqual(kinds, ["token", "fetchStatus", "upload", "publish", "fetchStatus"]);
   });
 }
 
@@ -133,6 +135,8 @@ const noUploadCases = [
   ["승인됐지만 게시 전", { publishedItemRevisionStatus: revision("1.0.0"), submittedItemRevisionStatus: revision("1.1.0", "STAGED") }, 1, /게시하지 않은 버전/],
   ["같은 버전이 거절됨", { publishedItemRevisionStatus: revision("1.0.0"), submittedItemRevisionStatus: revision("1.1.0", "REJECTED") }, 1, /거절됐거나/],
   ["같은 버전이 취소됨", { publishedItemRevisionStatus: revision("1.0.0"), submittedItemRevisionStatus: revision("1.1.0", "CANCELLED") }, 1, /취소된 버전/],
+  ["번호를 모르는 버전이 거절됨", { publishedItemRevisionStatus: revision("1.0.0"), submittedItemRevisionStatus: { state: "REJECTED" } }, 1, /번호를 알 수 없어/],
+  ["번호를 모르는 버전이 취소됨", { publishedItemRevisionStatus: revision("1.0.0"), submittedItemRevisionStatus: { state: "CANCELLED" } }, 1, /번호를 알 수 없어/],
   ["모르는 제출 상태", { publishedItemRevisionStatus: revision("1.0.0"), submittedItemRevisionStatus: revision("1.1.0", "SOMETHING_NEW") }, 1, /알 수 없어/],
   ["정책 위반 경고", { publishedItemRevisionStatus: revision("1.0.0"), warned: true }, 1, /정책 위반/],
   ["스토어에서 내려감", { publishedItemRevisionStatus: revision("1.0.0"), takenDown: true }, 1, /정책 위반/],
@@ -172,6 +176,17 @@ test("키가 만료되거나 폐기되면 아무것도 올리지 않는다", asy
   assert.deepEqual(kinds, ["token"]);
 });
 
+for (const status of [503, 429]) {
+  test(`구글 인증의 일시 장애(${status})는 키를 바꾸라고 안내하지 않는다`, async (t) => {
+    replies.token = [status, {}];
+    const { code, output, kinds } = await run(t);
+    assert.equal(code, 1);
+    assert.match(output, /키 문제가 아니니 잠시 뒤 다시 실행/);
+    assert.doesNotMatch(output, /새 키/);
+    assert.deepEqual(kinds, ["token", "token", "token"]);
+  });
+}
+
 test("서비스 계정이 스토어에 추가되지 않았으면 확인할 곳을 안내한다", async (t) => {
   replies.fetchStatus = [403, { error: { status: "PERMISSION_DENIED", message: "denied" } }];
   const { code, output, kinds } = await run(t);
@@ -193,7 +208,7 @@ test("업로드가 처리 중이면 끝난 뒤에 제출한다", async (t) => {
   replies.fetchStatus = [[200, published], [200, { ...published, lastAsyncUploadState: "IN_PROGRESS" }], [200, { ...published, lastAsyncUploadState: "SUCCEEDED" }]];
   const { code, kinds } = await run(t);
   assert.equal(code, 0);
-  assert.deepEqual(kinds, ["token", "fetchStatus", "upload", "fetchStatus", "fetchStatus", "publish"]);
+  assert.deepEqual(kinds, ["token", "fetchStatus", "upload", "fetchStatus", "fetchStatus", "publish", "fetchStatus"]);
 });
 
 test("업로드 처리가 끝나지 않으면 제출하지 않고 멈춘다", async (t) => {
@@ -213,6 +228,52 @@ test("업로드 뒤 처리 결과를 조회하지 못하면 업로드했다고 �
   assert.match(output, /업로드는 했지만/);
   assert.ok(!kinds.includes("publish"));
 });
+
+for (const old of ["SUCCEEDED", "FAILED"]) {
+  test(`이전 업로드의 ${old}만 계속 보이면 제출하지 않는다`, async (t) => {
+    replies.upload = [200, { uploadState: "IN_PROGRESS" }];
+    replies.fetchStatus = [200, { publishedItemRevisionStatus: revision("1.0.0"), lastAsyncUploadState: old }];
+    const { code, output, kinds } = await run(t);
+    assert.equal(code, 1);
+    assert.match(output, /제한 시간/);
+    assert.ok(!kinds.includes("publish"));
+  });
+
+  test(`이전 업로드의 ${old} 뒤에 이번 처리가 끝나면 제출한다`, async (t) => {
+    const status = (lastAsyncUploadState) => [200, { publishedItemRevisionStatus: revision("1.0.0"), lastAsyncUploadState }];
+    replies.upload = [200, { uploadState: "IN_PROGRESS" }];
+    replies.fetchStatus = [status(old), status(old), status("IN_PROGRESS"), status("SUCCEEDED")];
+    const { code, kinds } = await run(t);
+    assert.equal(code, 0);
+    assert.equal(kinds.filter((kind) => kind === "publish").length, 1);
+  });
+}
+
+test("바로 끝난 업로드는 이전 업로드 기록이 있어도 기다리지 않는다", async (t) => {
+  replies.fetchStatus[1].lastAsyncUploadState = "SUCCEEDED";
+  const { code, kinds } = await run(t);
+  assert.equal(code, 0);
+  assert.deepEqual(kinds, [...NO_WRITE, "upload", "publish", "fetchStatus"]);
+});
+
+const pending = (version) => [200, { publishedItemRevisionStatus: revision("1.0.0"), submittedItemRevisionStatus: revision(version, "PENDING_REVIEW") }];
+const confirmCases = [
+  ["다른 버전이 제출됨", pending("1.0.5"), 1, /다른 버전\(1\.0\.5\)이 심사에 제출/],
+  ["제출된 버전이 보이지 않음", [200, { publishedItemRevisionStatus: revision("1.0.0") }], 1, /제출을 확인하지 못했습니다/],
+  ["조회 실패", [503, {}], 1, /제출을 확인하지 못했습니다/],
+  ["늦게 반영됨", [[200, { publishedItemRevisionStatus: revision("1.0.0") }], pending("1.1.0")], 0, /심사에 제출했습니다/],
+  ["이미 공개됨", [200, { publishedItemRevisionStatus: revision("1.1.0") }], 0, /심사에 제출했습니다/]
+];
+for (const [name, reply, expected, message] of confirmCases) {
+  test(`제출 뒤 버전을 다시 확인한다: ${name}`, async (t) => {
+    replies.confirm = reply;
+    const { code, output, kinds } = await run(t);
+    assert.equal(code, expected);
+    assert.match(output, message);
+    assert.equal(kinds.filter((kind) => kind === "publish").length, 1);
+    if (expected === 1) assert.doesNotMatch(output, /심사에 제출했습니다/);
+  });
+}
 
 const uploadFailures = [
   ["거부됨", [400, { error: { status: "FAILED_PRECONDITION", message: "in review\n::error::100%" } }], /FAILED_PRECONDITION/],

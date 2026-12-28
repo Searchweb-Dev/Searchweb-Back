@@ -85,6 +85,9 @@ export function decide(version, status) {
       return { action: "stop", message: `승인됐지만 아직 게시하지 않은 버전(${label})이 있어 올리지 않았습니다. 대시보드에서 게시하거나 취소해 주세요: ${DASHBOARD}` };
     case "REJECTED":
     case "CANCELLED":
+      if (submittedVersion === null) {
+        return { action: "stop", message: `심사에서 거절됐거나 취소된 제출이 있지만 그 버전 번호를 알 수 없어 올리지 않았습니다. 대시보드에서 확인해 주세요: ${DASHBOARD}` };
+      }
       return same
         ? { action: "stop", message: `${version}은 심사에서 거절됐거나 제출이 취소된 버전이라 다시 올리지 않았습니다. 대시보드에서 사유를 확인하고, 고친 뒤 버전을 올려 다시 머지해 주세요: ${DASHBOARD}` }
         : { action: "upload" };
@@ -142,6 +145,9 @@ async function getAccessToken(account, options) {
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${unsigned}.${signature}` })
   }, options, "구글 인증");
+  if (response.status >= 500 || response.status === 429) {
+    throw new ReleaseError(`구글 인증 서버가 일시적으로 응답하지 않아(HTTP ${response.status}) 아무것도 올리지 않았습니다. 키 문제가 아니니 잠시 뒤 다시 실행해 주세요.`);
+  }
   const token = response.ok ? (await readJson(response)).access_token : null;
   if (!token) {
     throw new ReleaseError(`구글 인증에 실패해(HTTP ${response.status}) 아무것도 올리지 않았습니다. 키가 만료됐거나 삭제됐을 수 있습니다. 새 키를 만들어 CWS_SERVICE_ACCOUNT_JSON에 다시 저장해 주세요.`);
@@ -194,7 +200,8 @@ export async function release({ version, zip, env, options: overrides = {} }) {
     return response.json();
   };
 
-  const decision = decide(version, await fetchStatus());
+  const before = await fetchStatus();
+  const decision = decide(version, before);
   if (decision.action === "stop") throw new ReleaseError(decision.message);
   if (decision.action === "skip") return decision.message;
 
@@ -213,17 +220,25 @@ export async function release({ version, zip, env, options: overrides = {} }) {
   const upload = await readJson(uploadResponse);
   let uploadState = upload.uploadState;
   const deadline = Date.now() + options.pollTimeoutMs;
-  while (["IN_PROGRESS", "UPLOAD_IN_PROGRESS", "NOT_FOUND"].includes(uploadState)) {
+  // 스토어는 지난 24시간 안의 이전 업로드 결과를 돌려줄 수 있다.
+  // 이전 결과가 있었다면 이번 업로드가 "처리 중"으로 바뀐 것을 본 뒤에만 끝났다고 믿는다.
+  let stale = ["SUCCEEDED", "FAILED"].includes(before.lastAsyncUploadState);
+  const processing = ["IN_PROGRESS", "UPLOAD_IN_PROGRESS"];
+  const waiting = [...processing, "NOT_FOUND"];
+  let polled = false;
+  while (waiting.includes(uploadState) || (polled && stale)) {
     if (Date.now() >= deadline) {
       throw new ReleaseError(`업로드 처리가 제한 시간 안에 끝나지 않아 제출하지 않았습니다. 대시보드에서 ${version} 패키지를 확인하고 "검토를 위해 제출"을 눌러 주세요: ${DASHBOARD}`);
     }
-    await sleep(options.pollIntervalMs);
+    if (polled) await sleep(options.pollIntervalMs);
+    polled = true;
     try {
       uploadState = (await fetchStatus()).lastAsyncUploadState;
     } catch (error) {
       if (!(error instanceof ReleaseError)) throw error;
       throw new ReleaseError(`업로드는 했지만 처리 결과를 확인하지 못해 제출하지 않았습니다. 대시보드에서 ${version} 패키지를 확인해 주세요: ${DASHBOARD} (${error.message})`);
     }
+    if (processing.includes(uploadState)) stale = false;
   }
   if (uploadState !== "SUCCEEDED") {
     throw new ReleaseError(`업로드한 파일을 스토어가 받아들이지 않아(${uploadState ?? "상태 없음"}) 제출하지 않았습니다. 대시보드에서 이유를 확인해 주세요: ${DASHBOARD}`);
@@ -249,6 +264,33 @@ export async function release({ version, zip, env, options: overrides = {} }) {
   if (!["PENDING_REVIEW", "PUBLISHED", "PUBLISHED_TO_TESTERS"].includes(result.state)) {
     throw new ReleaseError(`${manual} (응답 상태: ${result.state ?? "없음"})`);
   }
+
+  // 제출된 것이 정말 이번 버전인지 스토어에서 다시 확인한다. 반영이 늦을 수 있어 몇 번 조회한다.
+  let seen = null;
+  let confirmed = false;
+  for (let attempt = 1; attempt <= 6 && !confirmed; attempt += 1) {
+    if (attempt > 1) await sleep(options.pollIntervalMs);
+    let after;
+    try {
+      after = await fetchStatus();
+    } catch (error) {
+      if (!(error instanceof ReleaseError)) throw error;
+      throw new ReleaseError(`${manual} (${error.message})`);
+    }
+    const submitted = after.submittedItemRevisionStatus;
+    const candidates = [
+      submitted?.state === "PENDING_REVIEW" ? revisionVersion(submitted) : null,
+      revisionVersion(after.publishedItemRevisionStatus)
+    ];
+    seen = candidates[0];
+    confirmed = candidates.some((candidate) => candidate !== null && compareVersions(candidate, version) === 0);
+  }
+  if (!confirmed) {
+    throw new ReleaseError(seen
+      ? `${version}이 아니라 다른 버전(${seen})이 심사에 제출됐습니다. 대시보드에서 그 심사를 취소하고 패키지를 확인해 주세요: ${DASHBOARD}`
+      : manual);
+  }
+
   const warnings = (result.warningInfo?.warnings ?? []).map((warning) => warning.description || warning.reason).filter(Boolean);
   const done = result.state === "PENDING_REVIEW"
     ? `${version}을 올리고 심사에 제출했습니다. 통과하면 사용자에게 자동으로 업데이트됩니다.`
