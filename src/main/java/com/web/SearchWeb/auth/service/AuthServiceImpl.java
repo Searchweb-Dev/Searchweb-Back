@@ -188,12 +188,20 @@ public class AuthServiceImpl implements AuthService {
 
 
     /**
-     * 로그아웃 처리 (해당 리프레시 토큰 즉시 무효화)
+     * 로그아웃 처리 (이 로그인에서 발급한 리프레시 토큰 모두 무효화)
      */
     @Override
     public void logout(String refreshToken) {
         String hashedToken = SecurityUtils.hashToken(refreshToken);
+        RefreshToken storedRefreshToken = refreshTokenDao.findByTokenHash(hashedToken);
+        if (storedRefreshToken == null) return;
+
+        // 갱신과 같은 회원 잠금을 써서, 동시에 갱신된 새 토큰까지 함께 지운다
+        memberDao.findByMemberIdForUpdate(storedRefreshToken.getMemberId());
         refreshTokenDao.deleteByTokenHash(hashedToken);
+        if (hasText(storedRefreshToken.getSessionId())) {
+            refreshTokenDao.deleteBySessionId(storedRefreshToken.getSessionId());
+        }
     }
 
 

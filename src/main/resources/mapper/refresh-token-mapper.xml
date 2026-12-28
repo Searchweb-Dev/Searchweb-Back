@@ -62,6 +62,10 @@
         DELETE FROM refresh_token WHERE token_hash = #{tokenHash}
     </delete>
 
+    <delete id="deleteBySessionId">
+        DELETE FROM refresh_token WHERE session_id = #{sessionId}
+    </delete>
+
     <delete id="deleteWebSessionsByMemberId">
         DELETE FROM refresh_token
         WHERE member_id = #{memberId}
