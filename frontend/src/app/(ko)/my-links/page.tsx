@@ -654,6 +654,7 @@ export default function MyLinksPage() {
                 folders={folders ?? []}
                 onShowAll={() => {
                   setSelectedFolderId(null);
+                  useLinkStore.getState().showSearchResults(searchQuery);
                   toggleRightPanel(true);
                 }}
               />

@@ -104,6 +104,14 @@ function withoutOneFromTotal(data: BookmarkSearchResponse): BookmarkSearchRespon
   return { ...data, totalCount: Math.max(data.totalCount - 1, 0) };
 }
 
+/** 마지막으로 받은 쪽의 링크가 모두 빠졌는데 서버에는 더 남아 있다. 이대로 두면 다음 쪽을 이어 받지 못한다. */
+function isLastPageUsedUp(data: unknown): boolean {
+  if (!isInfiniteBookmarkData(data)) return false;
+  const lastPage = data.pages.at(-1);
+  const loadedCount = data.pages.reduce((count, page) => count + page.bookmarks.length, 0);
+  return lastPage?.bookmarks.length === 0 && loadedCount < lastPage.totalCount;
+}
+
 function isInfiniteBookmarkData(data: unknown): data is InfiniteData<BookmarkSearchResponse> {
   return Boolean(data && typeof data === 'object' && Array.isArray((data as { pages?: unknown }).pages));
 }
@@ -242,13 +250,14 @@ export function useRecordBookmarkView() {
           updateReadStateInCacheData(oldData, updatedBookmark, removeFromUnreadQuery)
         );
       });
-      // 읽기 전에 보낸 조회가 아직 오고 있으면 그 결과에는 방금 읽은 링크가 남아 있으므로 다시 조회한다
+      // 읽기 전에 보낸 조회가 아직 오고 있으면 그 결과에는 방금 읽은 링크가 남아 있으므로 다시 조회한다.
+      // 받은 링크를 모두 읽어 이어 받을 자리가 없어졌을 때도 다시 조회한다.
       const unreadQueries = bookmarkQueries.filter((query) => queryKeyHasUnreadOnly(query.queryKey));
       unreadQueries.forEach((query) => {
         queryClient.invalidateQueries({
           queryKey: query.queryKey,
           exact: true,
-          refetchType: query.state.fetchStatus === 'fetching' ? 'active' : 'none',
+          refetchType: query.state.fetchStatus === 'fetching' || isLastPageUsedUp(query.state.data) ? 'active' : 'none',
         });
       });
     },

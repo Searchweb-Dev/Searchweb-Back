@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MyLinksPage from './page';
 import { fetchClient, ApiError } from '@/lib/api/fetchClient';
 import { useAuthStore } from '@/lib/store/authStore';
+import { useLinkStore } from '@/lib/store/linkStore';
 import { useFolderStore } from '@/lib/store/folderStore';
 import { useToastStore } from '@/lib/store/toastStore';
 import { useUIStore } from '@/lib/store/uiStore';
@@ -180,8 +181,11 @@ describe('검색과 필터 결과', () => {
     expect(mockRecordView).toHaveBeenCalledWith(10);
 
     useUIStore.setState({ rightPanelOpen: false });
+    // 패널에 다른 검색어와 태그 조건이 남아 있어도, 지금 보이는 결과의 전체를 연다
+    act(() => useLinkStore.setState((state) => ({ filters: { ...state.filters, searchQuery: 'other', selectedTags: ['rare'] } })));
     fireEvent.click(within(linkResults()).getByRole('button', { name: '전체 136개 보기' }));
     expect(useUIStore.getState().rightPanelOpen).toBe(true);
+    expect(useLinkStore.getState().filters).toMatchObject({ searchQuery: 'docs', selectedTags: [] });
   });
 
   test('폴더 이름만 검색하면 링크를 보여 주지 않고, 찾은 것이 없을 때만 없다고 안내한다', () => {

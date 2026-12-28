@@ -12,6 +12,8 @@ interface LinkStore {
   // Actions
   setSearchQuery: (query: string) => void;
   toggleTagFilter: (tag: string) => void;
+  clearTagFilter: () => void;
+  showSearchResults: (query: string) => void;
   setSortType: (type: FilterState['sortType']) => void;
   clearFilters: () => void;
 }
@@ -39,6 +41,13 @@ export const useLinkStore = create<LinkStore>((set) => ({
         },
       };
     }),
+
+  clearTagFilter: () =>
+    set((state) => ({ filters: { ...state.filters, selectedTags: [] } })),
+
+  // 다른 화면의 검색 결과를 그대로 보여 준다 (패널에 남아 있던 검색어와 태그 조건을 바꾼다)
+  showSearchResults: (query) =>
+    set((state) => ({ filters: { ...state.filters, searchQuery: query, selectedTags: [] } })),
 
   setSortType: (type) =>
     set((state) => ({ filters: { ...state.filters, sortType: type } })),

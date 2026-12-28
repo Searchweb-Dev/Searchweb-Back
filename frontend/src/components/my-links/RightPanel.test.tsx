@@ -2,7 +2,7 @@
  * 링크 목록 패널: 한 번에 저장하는 편집, 실패 시 입력 유지, 삭제 실패 안내, 일괄 이동과 삭제 결과
  */
 import React from 'react';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { RightPanel } from './RightPanel';
 import { QueryProvider } from '@/components/providers/QueryProvider';
 import { renderWithIntl } from '@/test/renderWithIntl';
@@ -458,6 +458,11 @@ describe('목록 불러오기', () => {
     expect(titles()).toEqual(['Docs 125']);
     expect(screen.getByText('1 Links')).toBeInTheDocument();
     expect(queries().at(-1)!.getAll('tags')).toEqual(['rare']);
+
+    // 화면을 떠났다 돌아오면 태그 조건이 남지 않는다
+    cleanup();
+    await openPanel();
+    expect(screen.getByText('Showing all links')).toBeInTheDocument();
   });
 
   test('다음 쪽을 받지 못하면 되풀이하지 않고 다시 시도 버튼을 보여 준다', async () => {

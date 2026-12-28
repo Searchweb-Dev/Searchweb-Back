@@ -584,7 +584,10 @@ export function RightPanel() {
   const unorganizedFolderId = unorganizedFolder?.memberFolderId;
 
   // --- Local UI State | UI 전용 로컬 상태 ---
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);    // 선택된 필터 태그
+  const selectedTags = useLinkStore((s) => s.filters.selectedTags);  // 선택된 필터 태그
+  const toggleTagFilter = useLinkStore((s) => s.toggleTagFilter);
+  const clearTagFilter = useLinkStore((s) => s.clearTagFilter);
+  useEffect(() => clearTagFilter, [clearTagFilter]); // 화면을 떠나면 태그 조건을 남기지 않는다
   const [isTagDropdownOpen, setIsTagDropdownOpen] = useState(false); // 태그 필터 드롭다운 오픈 여부
   const tagDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -775,7 +778,7 @@ export function RightPanel() {
   /** 태그 선택/해제 */
   const toggleTag = (tag: string) => {
     isTagClickPendingRef.current = true;
-    setSelectedTags((prev) => (prev.includes(tag) ? prev.filter((selected) => selected !== tag) : [...prev, tag]));
+    toggleTagFilter(tag);
   };
 
   /** 대량 편집 시 링크 선택/해제 */
@@ -984,7 +987,7 @@ export function RightPanel() {
                     <div className="mt-1 pt-1 border-t border-gray-100/50 dark:border-gray-700/50">
                       <button 
                         className="w-[calc(100%-8px)] flex items-center justify-center gap-1 text-[10px] text-gray-400 hover:text-purple-600 dark:hover:text-purple-300 hover:bg-purple-100/60 dark:hover:bg-purple-900/30 py-1.5 mx-1 rounded-lg font-medium transition-all"
-                        onClick={() => setSelectedTags([])}
+                        onClick={clearTagFilter}
                       >
                         <span className="material-symbols-outlined !text-[12px]">playlist_remove</span>
                         Clear Filters
@@ -1068,7 +1071,7 @@ export function RightPanel() {
                   </span>
                 ))}
                 <button 
-                  onClick={() => setSelectedTags([])}
+                  onClick={clearTagFilter}
                   className="text-[9px] text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 underline underline-offset-2 ml-1"
                 >
                   Clear all
