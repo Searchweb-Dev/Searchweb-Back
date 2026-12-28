@@ -192,6 +192,16 @@ public class MemberFolderServiceImpl implements MemberFolderService {
     }
 
     @Override
+    @Transactional
+    public MemberFolder getForSavingLink(Long memberId, Long memberFolderId) {
+        MemberFolder folder = getOwnedFolder(memberId, memberFolderId);
+        // 확인한 직후 삭제되면 링크가 지워진 폴더에 남으므로, 폴더를 잡아 두고 다시 확인한다
+        memberFolderJpaRepository.holdActiveFolder(memberFolderId)
+            .orElseThrow(() -> new FolderException(FolderErrorCode.FOLDER_NOT_FOUND));
+        return folder;
+    }
+
+    @Override
     @Transactional // 미분류 폴더를 만들 수 있어 읽기 전용이 아니다
     public List<MemberFolder> listRootFolders(Long memberId, Long ownerMemberId) {
         validateOwner(memberId, ownerMemberId);
@@ -404,8 +414,9 @@ public class MemberFolderServiceImpl implements MemberFolderService {
                 normalizedFolderName
             );
 
-        // 기존 폴더가 존재하면 해당 ID 반환
-        if (existing.isPresent()) {
+        // 기존 폴더가 존재하면 해당 ID 반환 (그사이 삭제됐으면 아래에서 새로 만든다)
+        if (existing.isPresent()
+            && memberFolderJpaRepository.holdActiveFolder(existing.get().getMemberFolderId()).isPresent()) {
             return existing.get().getMemberFolderId();
         }
 

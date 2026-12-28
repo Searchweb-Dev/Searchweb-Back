@@ -22,6 +22,16 @@ public interface MemberFolderJpaDao extends JpaRepository<MemberFolder, Long> {
     )
     Integer lockRootFolderNamespace(@Param("ownerMemberId") Long ownerMemberId);
 
+    /**
+     * 링크를 넣을 폴더를 트랜잭션이 끝날 때까지 삭제되지 않게 잡아 둡니다. 이미 삭제됐으면 비어 있습니다.
+     * 링크 저장끼리는 서로 기다리지 않습니다.
+     */
+    @Query(
+        value = "SELECT member_folder_id FROM member_folder WHERE member_folder_id = :id AND deleted_at IS NULL FOR SHARE",
+        nativeQuery = true
+    )
+    Optional<Long> holdActiveFolder(@Param("id") Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select f from MemberFolder f where f.memberFolderId = :id")
     Optional<MemberFolder> findByIdForUpdate(@Param("id") Long id);

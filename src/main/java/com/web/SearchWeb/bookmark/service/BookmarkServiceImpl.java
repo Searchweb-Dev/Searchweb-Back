@@ -91,7 +91,7 @@ public class BookmarkServiceImpl implements BookmarkService {
             throw BookmarkException.of(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
 
-        attachTags(bookmarkId, memberId, tagNames);
+        attachTags(bookmarkId, getOrCreateTagIds(memberId, tagNames));
         return new BookmarkCreateResponse(bookmarkId, true, resolvedFolderId);
     }
 
@@ -103,7 +103,7 @@ public class BookmarkServiceImpl implements BookmarkService {
 
         return switch (folderTarget.type()) {
             case EXISTING -> memberFolderService
-                    .get(memberId, folderTarget.memberFolderId())
+                    .getForSavingLink(memberId, folderTarget.memberFolderId())
                     .getMemberFolderId();
             case CREATE_IF_ABSENT -> memberFolderService
                     .getOrCreateRootFolderIdIgnoreCase(memberId, folderTarget.folderName());
@@ -154,7 +154,7 @@ public class BookmarkServiceImpl implements BookmarkService {
         // 0. 소유자 확인: 자기 북마크를 자기 폴더로만 옮길 수 있다 (폴더 값이 없으면 기존 폴더 유지)
         validateBookmarkOwner(bookmarkId, memberId);
         if (command.memberFolderId() != null) {
-            memberFolderService.get(memberId, command.memberFolderId());
+            memberFolderService.getForSavingLink(memberId, command.memberFolderId());
         }
         if (command.displayTitle() != null) {
             validateTitle(command.displayTitle());
@@ -177,8 +177,10 @@ public class BookmarkServiceImpl implements BookmarkService {
 
         // 2. 태그 수정: 기존 연결을 지우고 보낸 태그만 다시 연결한다 (빈 문자열이면 모든 태그 제거)
         if (tagNames != null) {
+            // 태그 삭제와 같은 순서(태그, 연결)로 잠가야 서로 기다리다 실패하지 않는다
+            List<Long> tagIds = getOrCreateTagIds(memberId, tagNames);
             bookmarkDao.deleteBookmarkTags(bookmarkId, memberId);
-            attachTags(bookmarkId, memberId, tagNames);
+            attachTags(bookmarkId, tagIds);
         }
         return bookmarkId;
     }
@@ -351,13 +353,16 @@ public class BookmarkServiceImpl implements BookmarkService {
         }
     }
 
-    /** 태그를 만들거나 되살려 북마크에 연결한다. */
-    private void attachTags(Long bookmarkId, Long memberId, List<String> tagNames) {
-        if (tagNames.isEmpty()) return;
+    /** 태그를 만들거나 되살린다. 동시에 저장해도 서로 기다리지 않도록 항상 이름순으로 처리한다. */
+    private List<Long> getOrCreateTagIds(Long memberId, List<String> tagNames) {
+        if (tagNames.isEmpty()) return List.of();
 
-        List<Long> tagIds = bookmarkDao.insertAndSelectTags(memberId, tagNames).stream()
+        return bookmarkDao.insertAndSelectTags(memberId, tagNames.stream().sorted().toList()).stream()
                 .map(MemberTagResultDto::getMemberTagId)
                 .toList();
-        bookmarkDao.insertBookmarkTags(bookmarkId, tagIds);
+    }
+
+    private void attachTags(Long bookmarkId, List<Long> tagIds) {
+        if (!tagIds.isEmpty()) bookmarkDao.insertBookmarkTags(bookmarkId, tagIds);
     }
 }

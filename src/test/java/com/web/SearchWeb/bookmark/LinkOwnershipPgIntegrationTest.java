@@ -658,6 +658,97 @@ class LinkOwnershipPgIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM member_saved_link", Long.class)).isEqualTo(40);
     }
 
+    // ---------- 동시에 일어나는 수정과 삭제 ----------
+
+    /**
+     * 다른 요청이 끝나기 전에 요청을 보내, 겹치는 순간을 정확히 만든다.
+     * first 를 실행한 채 request 를 보내고, request 가 기다리기 시작하면 then 까지 실행하고 커밋한다.
+     */
+    private ResponseEntity<String> whileRunning(Sql first, Sql then, java.util.concurrent.Callable<ResponseEntity<String>> request) throws Exception {
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try (Connection other = dataSource.getConnection()) {
+            other.setAutoCommit(false);
+            try {
+                first.run(other);
+                java.util.concurrent.Future<ResponseEntity<String>> response = pool.submit(request);
+                for (int i = 0; i < 100 && !response.isDone() && !someoneWaitsForLock(); i++) Thread.sleep(50);
+                then.run(other);
+                other.commit();
+                return response.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            } finally {
+                other.rollback();
+                other.setAutoCommit(true);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private interface Sql {
+        void run(Connection c) throws java.sql.SQLException;
+    }
+
+    private static void sql(Connection c, String statement, Object... args) throws java.sql.SQLException {
+        try (java.sql.PreparedStatement s = c.prepareStatement(statement)) {
+            for (int i = 0; i < args.length; i++) s.setObject(i + 1, args[i]);
+            s.execute();
+        }
+    }
+
+    private boolean someoneWaitsForLock() {
+        return jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", Long.class) > 0;
+    }
+
+    private ResponseEntity<String> whileDeletingFolder(long folder, java.util.concurrent.Callable<ResponseEntity<String>> request) throws Exception {
+        return whileRunning(
+                c -> sql(c, "SELECT 1 FROM member_folder WHERE member_folder_id = ? FOR UPDATE", folder),
+                c -> {
+                    sql(c, "UPDATE member_saved_link SET deleted_at = now() WHERE member_folder_id = ?", folder);
+                    sql(c, "UPDATE member_folder SET deleted_at = now() WHERE member_folder_id = ?", folder);
+                },
+                request);
+    }
+
+    /** 폴더를 삭제하는 중에 링크를 옮기거나 저장해도, 링크가 삭제된 폴더에 남아 보이지 않게 되지 않는다. */
+    @Test
+    void linkIsNeverPutInFolderBeingDeleted() throws Exception {
+        long bookmark = saveNew(a, folderA, "https://l.test/a");
+        String before = row(bookmark);
+        long target = folder(a, "지울 폴더");
+        ResponseEntity<String> moved = whileDeletingFolder(target,
+                () -> call(a, HttpMethod.PUT, "/api/bookmarks/" + bookmark, edit(target, "moved")));
+        assertThat(moved.getStatusCode().value()).as(moved.getBody()).isEqualTo(404);
+        assertThat(row(bookmark)).isEqualTo(before);
+
+        long second = folder(a, "지울 폴더2");
+        ResponseEntity<String> saved = whileDeletingFolder(second, () -> call(a, HttpMethod.POST, "/api/bookmarks", Map.of("displayTitle", "t",
+                "url", "https://l.test/b", "folderTarget", Map.of("type", "EXISTING", "memberFolderId", second))));
+        assertThat(saved.getStatusCode().value()).as(saved.getBody()).isEqualTo(404);
+
+        // 이름으로 저장하면 같은 이름의 폴더를 새로 만들어 넣는다
+        long third = folder(a, "이름");
+        ResponseEntity<String> named = whileDeletingFolder(third, () -> call(a, HttpMethod.POST, "/api/bookmarks", Map.of("displayTitle", "named",
+                "url", "https://l.test/c", "folderTarget", Map.of("type", "CREATE_IF_ABSENT", "folderName", "이름"))));
+        assertThat(named.getStatusCode().value()).as(named.getBody()).isEqualTo(201);
+        assertThat(titles(list(a, ""))).containsExactly("named", "t");
+    }
+
+    /** 태그를 삭제하는 중에 그 태그가 붙은 링크를 고쳐도 서로 기다리다 실패하지 않는다. */
+    @Test
+    void tagDeleteAndBookmarkEditDoNotBlockEachOther() throws Exception {
+        long bookmark = saveNew(a, folderA, "https://l.test/a"); // 태그 one
+        long tag = jdbc.queryForObject("SELECT member_tag_id FROM member_tag", Long.class);
+        ResponseEntity<String> edited = whileRunning(
+                c -> sql(c, "SELECT 1 FROM member_tag WHERE member_tag_id = ? FOR UPDATE", tag),
+                c -> {
+                    sql(c, "UPDATE member_saved_link_tag SET deleted_at = now() WHERE member_tag_id = ?", tag);
+                    sql(c, "UPDATE member_tag SET deleted_at = now() WHERE member_tag_id = ?", tag);
+                },
+                () -> call(a, HttpMethod.PUT, "/api/bookmarks/" + bookmark, Map.of("tags", "two, one")));
+        assertThat(edited.getStatusCode().value()).as(edited.getBody()).isEqualTo(200);
+        assertThat(tagsOf(bookmark)).containsExactly("one", "two");
+    }
+
     // ---------- 서버가 접속하는 주소 ----------
 
     @Test
@@ -687,6 +778,27 @@ class LinkOwnershipPgIntegrationTest {
         assertThat(webRefresh(web).getStatusCode().value()).isEqualTo(200);
         expect(200, null, HttpMethod.POST, "/api/auth/extension/refresh", Map.of("refreshToken", extension));
         expect(200, null, HttpMethod.POST, "/api/auth/extension/exchange", Map.of("code", codeService.issueCode(a)));
+    }
+
+    /** 로그아웃하면 그 로그인에서 갱신한 토큰까지 모두 못 쓰고, 다른 로그인은 남는다. */
+    @Test
+    void logoutEndsWholeSessionEvenWhileRefreshing() throws Exception {
+        String other = authService.issueTokenPairWithoutRevoking(a).getRefreshToken();
+        String old = authService.issueTokenPairWithoutRevoking(a).getRefreshToken();
+        String renewed = authService.refresh(old).getRefreshToken();
+        expect(200, null, HttpMethod.POST, "/api/auth/extension/logout", Map.of("refreshToken", old));
+        expect(401, null, HttpMethod.POST, "/api/auth/extension/refresh", Map.of("refreshToken", renewed));
+        expect(200, null, HttpMethod.POST, "/api/auth/extension/refresh", Map.of("refreshToken", other));
+
+        jdbc.update("DELETE FROM refresh_token");
+        String token = authService.issueTokenPairWithoutRevoking(a).getRefreshToken();
+        ResponseEntity<String> res = whileRunning(
+                c -> sql(c, "SELECT 1 FROM member WHERE member_id = ? FOR UPDATE", a),
+                c -> sql(c, "INSERT INTO refresh_token(member_id, session_id, version, token_hash, expires_at, created_at) "
+                        + "SELECT member_id, session_id, 2, 'renewed', expires_at, now() FROM refresh_token"),
+                () -> call(null, HttpMethod.POST, "/api/auth/extension/logout", Map.of("refreshToken", token)));
+        assertThat(res.getStatusCode().value()).as(res.getBody()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_token", Long.class)).isZero();
     }
 
     private void assertBlocked(ResponseEntity<String> res) {
