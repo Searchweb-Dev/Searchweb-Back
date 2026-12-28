@@ -211,6 +211,35 @@ test("업로드가 처리 중이면 끝난 뒤에 제출한다", async (t) => {
   assert.deepEqual(kinds, ["token", "fetchStatus", "upload", "fetchStatus", "fetchStatus", "publish", "fetchStatus"]);
 });
 
+for (const empty of [undefined, "UPLOAD_STATE_UNSPECIFIED", "NOT_FOUND"]) {
+  const status = (lastAsyncUploadState) => [200, { publishedItemRevisionStatus: revision("1.0.0"), lastAsyncUploadState }];
+
+  test(`업로드 기록이 아직 없으면(${empty}) 기다렸다가 제출한다`, async (t) => {
+    replies.upload = [200, { uploadState: "IN_PROGRESS" }];
+    replies.fetchStatus = [status(undefined), status(empty), status(empty), status("SUCCEEDED")];
+    const { code, kinds } = await run(t);
+    assert.equal(code, 0);
+    assert.deepEqual(kinds, ["token", "fetchStatus", "upload", "fetchStatus", "fetchStatus", "fetchStatus", "publish", "fetchStatus"]);
+  });
+
+  test(`업로드 기록이 끝까지 없으면(${empty}) 제출하지 않고 멈춘다`, async (t) => {
+    replies.upload = [200, { uploadState: "IN_PROGRESS" }];
+    replies.fetchStatus = status(empty);
+    const { code, output, kinds } = await run(t);
+    assert.equal(code, 1);
+    assert.match(output, /제한 시간/);
+    assert.ok(!kinds.includes("publish"));
+  });
+}
+
+test("같은 버전의 재업로드가 거절되면 대시보드에서 제출할 수 있다고 안내한다", async (t) => {
+  replies.upload = [400, { error: { status: "INVALID_ARGUMENT", message: "version" } }];
+  const { code, output, kinds } = await run(t);
+  assert.equal(code, 1);
+  assert.match(output, /이미 올라갔다면 대시보드에서 "검토를 위해 제출"/);
+  assert.deepEqual(kinds, [...NO_WRITE, "upload"]);
+});
+
 test("업로드 처리가 끝나지 않으면 제출하지 않고 멈춘다", async (t) => {
   replies.upload = [200, { uploadState: "IN_PROGRESS" }];
   replies.fetchStatus = [200, { publishedItemRevisionStatus: revision("1.0.0"), lastAsyncUploadState: "IN_PROGRESS" }];

@@ -215,7 +215,9 @@ export async function release({ version, zip, env, options: overrides = {} }) {
   } catch {
     throw new ReleaseError(`업로드 중 연결이 끊겨 제출하지 않았습니다. 대시보드에서 ${version}이 올라갔는지 확인해 주세요: ${DASHBOARD}`);
   }
-  if (!uploadResponse.ok) throw new ReleaseError(`${await storeError(uploadResponse, "업로드")} 심사에는 제출하지 않았습니다.`);
+  if (!uploadResponse.ok) {
+    throw new ReleaseError(`${await storeError(uploadResponse, "업로드")} 심사에는 제출하지 않았습니다. 앞선 실행에서 ${version}이 이미 올라갔다면 대시보드에서 "검토를 위해 제출"을 눌러 제출할 수 있습니다: ${DASHBOARD}`);
+  }
 
   const upload = await readJson(uploadResponse);
   let uploadState = upload.uploadState;
@@ -234,6 +236,8 @@ export async function release({ version, zip, env, options: overrides = {} }) {
     polled = true;
     try {
       uploadState = (await fetchStatus()).lastAsyncUploadState;
+      // 스토어에 아직 이번 업로드 기록이 없는 것이므로 실패로 보지 않고 기다린다.
+      if (!uploadState || uploadState === "UPLOAD_STATE_UNSPECIFIED") uploadState = "NOT_FOUND";
     } catch (error) {
       if (!(error instanceof ReleaseError)) throw error;
       throw new ReleaseError(`업로드는 했지만 처리 결과를 확인하지 못해 제출하지 않았습니다. 대시보드에서 ${version} 패키지를 확인해 주세요: ${DASHBOARD} (${error.message})`);
