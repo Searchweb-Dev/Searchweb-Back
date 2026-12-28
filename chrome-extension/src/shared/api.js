@@ -86,6 +86,10 @@ async function refreshTokens(settings, tokens) {
   if (!tokenPair?.refreshToken) {
     throw new ApiError(502, t("error_server_unavailable"), undefined, payload, "error_server_unavailable");
   }
+  // 갱신하는 사이 로그아웃했으면 새 토큰을 저장하지 않는다
+  if (!await getTokens()) {
+    throw new ApiError(401, t("error_login_required"), undefined, undefined, "error_login_required");
+  }
   await setTokens(tokenPair);
   return tokenPair;
 }

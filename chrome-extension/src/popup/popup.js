@@ -595,10 +595,18 @@ function currentFormValues(memberFolderId) {
   };
 }
 
+// 다른 화면에서 지운 링크면 잊는다. 저장을 다시 누르면 새로 저장된다
+function forgetIfDeleted(error) {
+  if (error?.code === "B002") state.savedLink = null;
+  throw error;
+}
+
+const getSavedLink = () => getBookmark(state.savedLink.bookmarkId).catch(forgetIfDeleted);
+
 // 이미 저장돼 있던 링크의 값을 받아, 사용자가 아직 고치지 않은 칸에 채운다.
 // 사용자가 쓴 내용이 저장된 값과 다르면 true (저장을 한 번 더 눌러야 반영된다)
 async function loadSavedLink() {
-  const values = toFormValues(await getBookmark(state.savedLink.bookmarkId));
+  const values = toFormValues(await getSavedLink());
   if (els.titleInput.value.trim() === (state.tab.title || state.tab.url || "").trim()) {
     els.titleInput.value = values.displayTitle;
   }
@@ -618,6 +626,7 @@ async function createLink() {
   const pendingFolderName = state.pendingFolderName;
   const result = await createBookmark(payload);
   state.savedLink = {
+    memberId: state.member?.memberId,
     bookmarkId: result.bookmarkId,
     isNew: result.created,
     values: result.created ? toFormValues({
@@ -651,6 +660,7 @@ async function updateSavedLink() {
   const form = currentFormValues(memberFolderId);
   const changes = changedFields(values, form);
   if (Object.keys(changes).length === 0) {
+    await getSavedLink(); // 그사이 지워졌는데 저장됐다고 알리지 않는다
     showSaved(isNew ? "status_saved" : "status_already_saved", refreshed);
     return;
   }
@@ -659,9 +669,7 @@ async function updateSavedLink() {
     await updateBookmark(bookmarkId, changes);
   } catch (error) {
     if (error?.code === "B001") throw localizedError("error_folder_has_link");
-    // 다른 화면에서 지운 링크다. 다시 저장하면 새로 저장된다
-    if (error?.code === "B002") state.savedLink = null;
-    throw error;
+    forgetIfDeleted(error);
   }
   state.savedLink.values = { ...form, displayTitle: form.displayTitle || values.displayTitle };
   showSaved("status_saved", refreshed);
@@ -821,6 +829,8 @@ async function handleProviderClick(event) {
   setStatus("loading", "status_logging_in");
   try {
     state.member = await loginWithProvider(provider);
+    // 다른 계정으로 로그인했으면 앞 계정이 저장한 링크와 고른 폴더를 이어 쓰지 않는다
+    if (state.savedLink && state.savedLink.memberId !== state.member.memberId) forgetAccountState();
     await setStoredMember(state.member);
     await loadFolders();
     showOnly("save");
@@ -838,6 +848,22 @@ async function handleProviderClick(event) {
   } finally {
     setBusy(false);
   }
+}
+
+// 저장한 링크와 그 내용, 고른 폴더는 계정에 속하므로 계정이 바뀌면 비운다
+function forgetAccountState() {
+  cancelDeleteConfirm();
+  if (state.savedLink) {
+    // 입력 칸에 앞 계정이 저장한 내용이 들어 있다
+    renderTab();
+    els.noteInput.value = "";
+    els.tagsInput.value = "";
+    state.aiSuggestedTags = new Set();
+  }
+  state.savedLink = null;
+  state.pendingFolderName = null;
+  state.selectedFolderId = null;
+  state.selectedFolderName = null;
 }
 
 function showLoginRequired() {
@@ -991,6 +1017,7 @@ function bindEvents() {
       await clearTokens();
       state.member = null;
       state.folders = [];
+      forgetAccountState();
       
       await ensureSession();
       state.activePanelBeforeSettings = "login";

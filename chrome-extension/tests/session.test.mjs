@@ -48,6 +48,15 @@ for (const status of [401, 403]) {
   });
 }
 
+test("갱신하는 사이 로그아웃하면 새 토큰을 저장하지 않는다", async () => {
+  stubFetch(() => {
+    delete env.store.tokens;
+    return json(200, { success: true, data: { accessToken: "new", refreshToken: "refresh2" } });
+  });
+  await assert.rejects(api.getMember(), (error) => api.isLoginRejected(error));
+  assert.equal(env.store.tokens, undefined);
+});
+
 test("갱신에 성공하면 새 토큰으로 이어서 요청한다", async () => {
   const fresh = { accessToken: "new", refreshToken: "refresh2" };
   globalThis.fetch = async (url, init) => {
