@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
+import { cn } from "@/lib/utils";
 import { homePath } from "@/i18n/config";
 
 // TODO: 향후 서비스 약관, 개인정보처리방침 등 추가 예정인 링크들을 이곳에 등록합니다.
@@ -11,12 +12,12 @@ const footerLinks: { label: string; href: string }[] = [
   // { label: "개인정보처리방침", href: "/privacy" },
 ];
 
-export function PublicFooter() {
+export function PublicFooter({ className }: { className?: string }) {
   const t = useTranslations("footer");
   const locale = useLocale();
 
   return (
-    <footer className="border-t border-slate-200 bg-white px-6 py-10 dark:border-white/10 dark:bg-[#030712]">
+    <footer className={cn("border-t border-slate-200 bg-white px-6 py-10 dark:border-white/10 dark:bg-[#030712]", className)}>
       <div className="mx-auto flex max-w-6xl flex-col gap-8">
         <div className="flex flex-col justify-between gap-8 md:flex-row">
           <div className="max-w-sm">
@@ -59,7 +60,7 @@ export function PublicFooter() {
             href="https://relink.featurebase.app/en"
             target="_blank"
             rel="noopener noreferrer"
-            className="transition-colors hover:text-violet-700 dark:hover:text-violet-300"
+            className="self-start transition-colors hover:text-violet-700 dark:hover:text-violet-300"
           >
             {t("feedback")}
           </a>

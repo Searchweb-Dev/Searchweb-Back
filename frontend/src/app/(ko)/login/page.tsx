@@ -1,11 +1,13 @@
 "use client";
 
-import React from "react";
-import NextLink from "next/link";
+import React, { Suspense, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import { buildBackendUrl } from "@/lib/config/backend";
 import { LandingHeader } from "@/components/layout/LandingHeader";
+import { LoginErrorNotice } from "@/components/auth/LoginErrorNotice";
+import { useAuthStore } from "@/lib/store/authStore";
 import { StarField } from "@/components/ui/StarField";
 import { useLocale, useTranslations } from "next-intl";
 import { rememberPublicLocale } from "@/i18n/localeStore";
@@ -14,6 +16,13 @@ import { navigateTo } from "@/i18n/navigation";
 export default function LoginPage() {
   const t = useTranslations("login");
   const locale = useLocale();
+  const router = useRouter();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+
+  useEffect(() => {
+    if (isAuthenticated) router.replace("/my-links");
+  }, [isAuthenticated, router]);
+
   // 영어 공개 화면에서 Google 로그인으로 들어가면 화면 언어를 저장(설계 3.6절)
   const startGoogleLogin = () => {
     rememberPublicLocale(locale);
@@ -25,6 +34,8 @@ export default function LoginPage() {
       terms: (chunks) => <a href="#" className={linkClassName}>{chunks}</a>,
       privacy: (chunks) => <a href="#" className={linkClassName}>{chunks}</a>,
     });
+
+  if (isAuthenticated) return null;
 
   return (
     <div className="relative flex min-h-screen w-full flex-col overflow-x-hidden w-screen text-text-main font-sans selection:bg-primary/20 bg-background-light dark:bg-background-dark">
@@ -69,7 +80,7 @@ export default function LoginPage() {
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-white/50 dark:bg-white/5 backdrop-blur-md px-4 py-1.5 text-[10px] font-bold tracking-[0.2em] text-primary shadow-sm">
                 BETA SERVICE
               </div>
-              <h1 className="mb-6 text-2xl sm:text-3xl font-black leading-[1.3] tracking-tight text-text-main lg:text-4xl break-keep">
+              <h1 className={`mb-6 text-2xl sm:text-3xl font-black leading-[1.3] tracking-tight text-text-main ${locale === "en" ? "lg:text-4xl" : "lg:text-[28px] xl:text-4xl"} break-keep`}>
                 {t("titleLine1")}<br />
                 <span className={`text-primary bg-clip-text text-transparent bg-gradient-to-r from-primary to-violet-400 ${locale === "en" ? "whitespace-normal" : "whitespace-nowrap"}`}>{t("titleLine2")}</span>
               </h1>
@@ -271,6 +282,8 @@ export default function LoginPage() {
                 <p className="text-text-sub text-[13px] font-medium leading-relaxed">{t("greetingLine1")}<br/>{t("greetingLine2")}</p>
               </div>
 
+              <Suspense fallback={null}><LoginErrorNotice /></Suspense>
+
               {/* Enhanced Google Sign In Button */}
               <button 
                 type="button" 
@@ -389,6 +402,7 @@ export default function LoginPage() {
               </div>
 
               <div className="relative z-10">
+                <Suspense fallback={null}><LoginErrorNotice /></Suspense>
                 <button 
                   type="button" 
                   onClick={startGoogleLogin}

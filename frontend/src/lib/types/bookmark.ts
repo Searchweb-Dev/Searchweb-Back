@@ -71,6 +71,7 @@ export interface BookmarkSearchParams {
   sort?: 'Newest' | 'Oldest' | 'Alphabetical';
   query?: string;
   categoryId?: number | null;
+  tags?: string[]; // 이 중 하나라도 붙은 링크만
   unreadOnly?: boolean;
   savedTodayOnly?: boolean;
   limit?: number;

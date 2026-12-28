@@ -5,6 +5,8 @@
   "popupModeTitle": "Open folders in a pop-up drawer",
   "fixedModeTitle": "Keep the right panel open",
   "foldersError": "Couldn't load your folders",
+  "searchError": "Couldn't search your links.",
+  "showAllLinks": "View all {count} links",
   "result": {
     "filtered": "{label}: {folders, plural, one {# folder} other {# folders}} found",
     "unread": "Unread",

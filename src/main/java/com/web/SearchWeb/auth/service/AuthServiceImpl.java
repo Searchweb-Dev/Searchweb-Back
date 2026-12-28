@@ -33,6 +33,8 @@ import java.util.UUID;
 public class AuthServiceImpl implements AuthService {
 
     private static final long REFRESH_TOKEN_GRACE_SECONDS = 10L; // 토큰 로테이션 시 중복 요청(Race Condition)을 허용할 유예 시간 (초 단위)
+    // 확장 세션 표시. UUID에는 나올 수 없는 글자라 웹 세션과 겹치지 않고, 하이픈을 뺀 UUID와 합쳐 session_id 칸(36자)에 맞는다.
+    private static final String EXTENSION_SESSION_PREFIX = "ext-";
     private static final String STATUS_BLOCKED = "blocked"; // member.status 값
     private final JwtUtils jwtUtils;
     private final RefreshTokenDao refreshTokenDao;
@@ -42,7 +44,7 @@ public class AuthServiceImpl implements AuthService {
 
     /**
      * OAuth2 로그인 성공 후 Refresh Token 최초 발급
-     * - 보안을 위해 동일 회원의 기존 모든 토큰을 무효화(삭제)한 뒤 새로 발급.
+     * - 보안을 위해 동일 회원의 기존 웹 세션을 무효화(삭제)한 뒤 새로 발급. 확장 프로그램의 세션은 유지한다.
      */
     @Override
     public String issueRefreshToken(Long memberId) {
@@ -51,8 +53,19 @@ public class AuthServiceImpl implements AuthService {
         rejectBlocked(memberDao.findByMemberIdForUpdate(memberId));
 
         // 신규 로그인 시도 - 기존 토큰 정리 후 새 세션 시작
-        refreshTokenDao.deleteByMemberId(memberId);
+        refreshTokenDao.deleteWebSessionsByMemberId(memberId, EXTENSION_SESSION_PREFIX);
         return createAndSaveNewSessionRefreshToken(memberId);
+    }
+
+
+    /**
+     * 확장 프로그램 로그인: 기존 세션을 유지한 채 확장 세션을 새로 발급
+     */
+    @Override
+    public AuthResponses.TokenPair issueTokenPairWithoutRevoking(Long memberId) {
+        rejectBlocked(memberDao.findByMemberIdForUpdate(memberId));
+        String sessionId = EXTENSION_SESSION_PREFIX + UUID.randomUUID().toString().replace("-", "");
+        return buildTokenPair(createAndSaveRefreshToken(memberId, sessionId, 1));
     }
 
 
@@ -63,13 +76,6 @@ public class AuthServiceImpl implements AuthService {
      * 3. 이미 회전된 토큰인 경우 Grace Period 내 멱등성 응답 처리
      * 4. 처음 갱신 시도인 경우 로테이션 수행 및 상태 기록
      */
-    @Override
-    public AuthResponses.TokenPair issueTokenPairWithoutRevoking(Long memberId) {
-        validateNotBlocked(memberId);
-        RefreshToken refreshToken = createAndSaveRefreshToken(memberId, UUID.randomUUID().toString(), 1);
-        return buildTokenPair(refreshToken);
-    }
-
     @Override
     public AuthResponses.TokenPair refresh(String refreshToken) {
         // 1. 토큰 서명 및 유효성 검증
@@ -84,8 +90,14 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 2. DB에서 토큰 해시로 조회 (비관적 락을 통한 동시성 확보)
+        // 로그인(issueRefreshToken)과 같은 순서로 잠근다: 회원 → 토큰. 순서가 다르면 서로 기다리며 멈출 수 있다.
         String hashedToken = SecurityUtils.hashToken(refreshToken);
-        RefreshToken storedRefreshToken = refreshTokenDao.findByTokenHashForUpdate(hashedToken);
+        RefreshToken storedRefreshToken = refreshTokenDao.findByTokenHash(hashedToken);
+        Member member = null;
+        if (storedRefreshToken != null) {
+            member = memberDao.findByMemberIdForUpdate(storedRefreshToken.getMemberId());
+            storedRefreshToken = refreshTokenDao.findByTokenHashForUpdate(hashedToken);
+        }
         if (storedRefreshToken == null) {
             log.warn("[Refresh] 존재하지 않거나 무효화된 토큰 요청. 해시: {}", shortHash(hashedToken));
             throw AuthException.of(AuthErrorCode.AUTH_REFRESH_TOKEN_NOT_FOUND);
@@ -100,7 +112,7 @@ public class AuthServiceImpl implements AuthService {
         }
 
         // 차단된 회원은 갱신할 수 없다. 토큰은 지우지 않아 차단이 풀리면 이어서 쓸 수 있다.
-        validateNotBlocked(storedRefreshToken.getMemberId());
+        rejectBlocked(member);
 
         // 4. 로테이션 이력 확인 (Grace Period 처리)
         if (storedRefreshToken.getReplacedByVersion() != null) {
@@ -176,12 +188,20 @@ public class AuthServiceImpl implements AuthService {
 
 
     /**
-     * 로그아웃 처리 (해당 리프레시 토큰 즉시 무효화)
+     * 로그아웃 처리 (이 로그인에서 발급한 리프레시 토큰 모두 무효화)
      */
     @Override
     public void logout(String refreshToken) {
         String hashedToken = SecurityUtils.hashToken(refreshToken);
+        RefreshToken storedRefreshToken = refreshTokenDao.findByTokenHash(hashedToken);
+        if (storedRefreshToken == null) return;
+
+        // 갱신과 같은 회원 잠금을 써서, 동시에 갱신된 새 토큰까지 함께 지운다
+        memberDao.findByMemberIdForUpdate(storedRefreshToken.getMemberId());
         refreshTokenDao.deleteByTokenHash(hashedToken);
+        if (hasText(storedRefreshToken.getSessionId())) {
+            refreshTokenDao.deleteBySessionId(storedRefreshToken.getSessionId());
+        }
     }
 
 

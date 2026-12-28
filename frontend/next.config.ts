@@ -6,6 +6,10 @@ const backendOrigin = (process.env.NEXT_PUBLIC_BACKEND_ORIGIN || (isDev ? 'http:
 
 const nextConfig: NextConfig = {
   ...(isStaticExport ? { output: 'export' as const } : {}),
+  experimental: {
+    // 루트 레이아웃이 둘이라 app/global-not-found.tsx로 404 화면을 만든다
+    globalNotFound: true,
+  },
   images: {
     unoptimized: isStaticExport,
     remotePatterns: [

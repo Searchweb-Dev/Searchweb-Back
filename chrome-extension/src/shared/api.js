@@ -20,6 +20,20 @@ function errorFromPayload(status, payload, fallbackKey) {
   return new ApiError(status, serverMessage || t(fallbackKey), payload?.error?.code, payload, serverMessage ? undefined : fallbackKey);
 }
 
+// 서버가 로그인을 인정하지 않는다고 답한 경우. 이때만 로그인 정보를 지운다
+export function isLoginRejected(error) {
+  return error instanceof ApiError && (error.status === 401 || error.status === 403);
+}
+
+// 연결하지 못하면 브라우저의 영어 문구 대신 안내 문구를 쓴다(status 0)
+async function request(url, init) {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new ApiError(0, t("error_server_unavailable"), undefined, undefined, "error_server_unavailable");
+  }
+}
+
 function normalizeBaseUrl(apiBaseUrl) {
   return (apiBaseUrl || DEFAULT_API_BASE_URL).replace(/\/+$/, "");
 }
@@ -51,7 +65,7 @@ async function refreshTokens(settings, tokens) {
     throw new ApiError(401, t("error_login_required"), undefined, undefined, "error_login_required");
   }
 
-  const response = await fetch(`${normalizeBaseUrl(settings.apiBaseUrl)}/api/auth/extension/refresh`, {
+  const response = await request(`${normalizeBaseUrl(settings.apiBaseUrl)}/api/auth/extension/refresh`, {
     method: "POST",
     headers: {
       "Accept": "application/json",
@@ -62,11 +76,20 @@ async function refreshTokens(settings, tokens) {
   const payload = await parseResponse(response);
 
   if (!response.ok) {
+    const error = errorFromPayload(response.status, payload, "error_server_unavailable");
+    if (!isLoginRejected(error)) throw error;
     await clearTokens();
     throw errorFromPayload(response.status, payload, "error_token_refresh_failed");
   }
 
   const tokenPair = unwrap(payload);
+  if (!tokenPair?.refreshToken) {
+    throw new ApiError(502, t("error_server_unavailable"), undefined, payload, "error_server_unavailable");
+  }
+  // 갱신하는 사이 로그아웃했으면 새 토큰을 저장하지 않는다
+  if (!await getTokens()) {
+    throw new ApiError(401, t("error_login_required"), undefined, undefined, "error_login_required");
+  }
   await setTokens(tokenPair);
   return tokenPair;
 }
@@ -87,7 +110,7 @@ export async function apiRequest(path, options = {}) {
     headers.Authorization = `Bearer ${tokens.accessToken}`;
   }
 
-  const response = await fetch(`${normalizeBaseUrl(settings.apiBaseUrl)}${path}`, {
+  const response = await request(`${normalizeBaseUrl(settings.apiBaseUrl)}${path}`, {
     method,
     headers,
     body: hasBody ? JSON.stringify(options.body) : undefined
@@ -108,7 +131,11 @@ export async function apiRequest(path, options = {}) {
 
 export const getMember = () => apiRequest("/api/auth/extension/member");
 export const getFolders = () => apiRequest("/api/folders/me/root");
+export const createFolder = (folderName) => apiRequest("/api/folders", { method: "POST", body: { folderName } });
 export const checkBookmark = (url) => apiRequest(`/api/bookmarks/check?url=${encodeURIComponent(url)}`);
+export const getBookmark = (bookmarkId) => apiRequest(`/api/bookmarks/${bookmarkId}`);
 export const createBookmark = (payload) => apiRequest("/api/bookmarks", { method: "POST", body: payload });
+// 보낸 항목만 고쳐진다
+export const updateBookmark = (bookmarkId, changes) => apiRequest(`/api/bookmarks/${bookmarkId}`, { method: "PUT", body: changes });
 export const deleteBookmark = (bookmarkId) => apiRequest(`/api/bookmarks/${bookmarkId}`, { method: "DELETE" });
 export const analyzeLink = (url) => apiRequest("/api/link-analysis/analyze", { method: "POST", body: { url, language: uiLocale() } });

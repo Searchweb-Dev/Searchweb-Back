@@ -58,7 +58,8 @@ public class MemberTagServiceImpl implements MemberTagService {
     @Transactional
     public void delete(Long memberId, Long memberTagId) {
         // 이미 없는 태그의 삭제는 성공으로 본다
-        memberTagJpaDao.findById(memberTagId).ifPresent(tag -> {
+        // 태그 행을 먼저 잠가, 동시에 다른 링크에 붙인 연결까지 함께 뗀다
+        memberTagJpaDao.findByIdForUpdate(memberTagId).ifPresent(tag -> {
             validateOwner(memberId, tag.getOwnerMemberId());
             if (!tag.isDeleted()) {
                 bookmarkDao.deleteTagFromBookmarks(memberId, memberTagId);

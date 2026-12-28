@@ -1,10 +1,21 @@
-import { analyzeLink, createBookmark, deleteBookmark, getFolders, getMember } from "../shared/api.js";
+import {
+  analyzeLink,
+  createBookmark,
+  createFolder,
+  deleteBookmark,
+  getBookmark,
+  getFolders,
+  getMember,
+  isLoginRejected,
+  updateBookmark
+} from "../shared/api.js";
 import { loginWithProvider, logout } from "../shared/auth.js";
 import { browserApi, queryActiveTab, getRedirectURL } from "../shared/browserApi.js";
-import { clearTokens, getSettings, setStoredMember, setSettings } from "../shared/storage.js";
+import { clearTokens, getSettings, getTokens, setStoredMember, setSettings } from "../shared/storage.js";
 import { IS_DEV } from "../shared/config.js";
 import { describeError } from "../shared/errors.js";
-import { applyI18n, folderDisplayName, t } from "../shared/i18n.js";
+import { applyI18n, folderDisplayName, localizedError, t } from "../shared/i18n.js";
+import { changedFields, parseTagNames, toFormValues } from "./savedLink.js";
 import { STATUS_ICONS, statusPresentation } from "./statusView.js";
 
 const state = {
@@ -16,7 +27,9 @@ const state = {
   selectedFolderId: null,
   selectedFolderName: null,
   pendingFolderName: null,
-  savedBookmarkId: null,
+  // 이 팝업에서 저장했거나 이미 저장돼 있던 링크: { bookmarkId, isNew(이번에 새로 저장), values(서버에 저장된 값, 아직 모르면 null) }
+  savedLink: null,
+  deleteConfirming: false,
   aiSuggestedTags: new Set(),
   busy: false,
   autoSaveAttempted: false,
@@ -37,6 +50,8 @@ function collectElements() {
     "unsupportedPanel",
     "unsupportedReason",
     "loginPanel",
+    "retryPanel",
+    "retryButton",
     "saveForm",
     "titleInput",
     "folderSelect",
@@ -125,6 +140,7 @@ function setStatusMessage(kind, message) {
 function showOnly(panel) {
   els.unsupportedPanel.classList.toggle("hidden", panel !== "unsupported");
   els.loginPanel.classList.toggle("hidden", panel !== "login");
+  els.retryPanel.classList.toggle("hidden", panel !== "retry");
   els.saveForm.classList.toggle("hidden", panel !== "save");
   if (els.settingsPanel) {
     els.settingsPanel.classList.toggle("hidden", panel !== "settings");
@@ -136,6 +152,7 @@ function setBusy(isBusy) {
   els.saveButton.disabled = isBusy;
   els.analyzeButton.disabled = isBusy;
   els.deleteButton.disabled = isBusy;
+  els.retryButton.disabled = isBusy;
   document.querySelectorAll(".provider").forEach((button) => {
     button.disabled = isBusy;
   });
@@ -479,13 +496,6 @@ function buildBookmarkPayload() {
   };
 }
 
-function parseTagNames(value) {
-  return String(value ?? "")
-    .split(",")
-    .map((tagName) => tagName.trim())
-    .filter(Boolean);
-}
-
 function applySuggestedTags(suggestedTags) {
   const manualTags = [];
   const manualTagNames = new Set();
@@ -523,46 +533,158 @@ async function loadFolders() {
   renderFolders();
 }
 
+// 화면의 폴더 선택을 서버가 확정한 폴더로 바꾸고 목록을 새로 받는다. 목록을 못 받으면 false
+async function showResolvedFolder(memberFolderId, folderName) {
+  const resolvedFolderId = Number(memberFolderId);
+  state.pendingFolderName = null;
+  state.selectedFolderId = Number.isFinite(resolvedFolderId) && resolvedFolderId > 0 ? resolvedFolderId : null;
+  state.selectedFolderName = folderName;
+  renderFolders();
+
+  try {
+    state.folders = await getFolders();
+    const resolvedFolder = findFolderById(resolvedFolderId) ?? findFolderByName(folderName);
+    if (resolvedFolder) {
+      state.selectedFolderId = Number(resolvedFolder.memberFolderId);
+      state.selectedFolderName = resolvedFolder.folderName;
+    }
+    renderFolders();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// 저장된 링크를 옮길 폴더의 ID. 새 폴더를 골랐으면 먼저 만든다
+async function resolveTargetFolder() {
+  const target = buildFolderTarget();
+  if (target.type === "EXISTING") {
+    return { memberFolderId: target.memberFolderId, refreshed: true };
+  }
+
+  if (target.type === "UNORGANIZED") {
+    const findUnorganized = () => state.folders.find((folder) => folder.folderType === "UNORGANIZED");
+    if (!findUnorganized()) {
+      state.folders = await getFolders();
+    }
+    return { memberFolderId: Number(findUnorganized()?.memberFolderId ?? state.savedLink.values.memberFolderId), refreshed: true };
+  }
+
+  let memberFolderId = findFolderByName(target.folderName)?.memberFolderId;
+  if (!memberFolderId) {
+    try {
+      memberFolderId = await createFolder(target.folderName);
+    } catch (error) {
+      // 그사이 다른 화면에서 같은 이름의 폴더를 만들었으면 그 폴더를 쓴다
+      if (error?.code !== "F002") throw error;
+      state.folders = await getFolders();
+      memberFolderId = findFolderByName(target.folderName)?.memberFolderId;
+      if (!memberFolderId) throw error;
+    }
+  }
+  const refreshed = await showResolvedFolder(memberFolderId, target.folderName);
+  return { memberFolderId: Number(memberFolderId), refreshed };
+}
+
+function currentFormValues(memberFolderId) {
+  return {
+    displayTitle: els.titleInput.value.trim(),
+    note: els.noteInput.value.trim(),
+    tags: els.tagsInput.value.trim(),
+    memberFolderId
+  };
+}
+
+// 다른 화면에서 지운 링크면 잊는다. 저장을 다시 누르면 새로 저장된다
+function forgetIfDeleted(error) {
+  if (error?.code === "B002") state.savedLink = null;
+  throw error;
+}
+
+const getSavedLink = () => getBookmark(state.savedLink.bookmarkId).catch(forgetIfDeleted);
+
+// 이미 저장돼 있던 링크의 값을 받아, 사용자가 아직 고치지 않은 칸에 채운다.
+// 사용자가 쓴 내용이 저장된 값과 다르면 true (저장을 한 번 더 눌러야 반영된다)
+async function loadSavedLink() {
+  const values = toFormValues(await getSavedLink());
+  if (els.titleInput.value.trim() === (state.tab.title || state.tab.url || "").trim()) {
+    els.titleInput.value = values.displayTitle;
+  }
+  if (!els.noteInput.value.trim()) els.noteInput.value = values.note;
+  if (!els.tagsInput.value.trim()) els.tagsInput.value = values.tags;
+  state.savedLink.values = values;
+  return Object.keys(changedFields(values, currentFormValues(values.memberFolderId))).length > 0;
+}
+
+function showSaved(statusKey, foldersRefreshed = true) {
+  const message = t(statusKey);
+  setStatusMessage("success", foldersRefreshed ? message : `${message} ${t("status_suffix_folder_refresh")}`);
+}
+
+async function createLink() {
+  const payload = buildBookmarkPayload();
+  const pendingFolderName = state.pendingFolderName;
+  const result = await createBookmark(payload);
+  state.savedLink = {
+    memberId: state.member?.memberId,
+    bookmarkId: result.bookmarkId,
+    isNew: result.created,
+    values: result.created ? toFormValues({
+      ...payload,
+      tags: parseTagNames(payload.tags),
+      memberFolderId: result.resolvedFolderId
+    }) : null
+  };
+  const foldersRefreshed = pendingFolderName
+    ? await showResolvedFolder(result.resolvedFolderId, pendingFolderName)
+    : true;
+
+  if (result.created) {
+    showSaved("status_saved", foldersRefreshed);
+    return;
+  }
+  // 저장된 값을 못 받아도 이미 저장된 사실은 안내한다. 다음에 저장을 누를 때 다시 받는다
+  const hasUnsavedInput = await loadSavedLink().catch(() => false);
+  showSaved(hasUnsavedInput ? "status_already_saved_press_again" : "status_already_saved", foldersRefreshed);
+}
+
+async function updateSavedLink() {
+  const { bookmarkId, isNew, values } = state.savedLink;
+  if (!values) {
+    const hasUnsavedInput = await loadSavedLink();
+    showSaved(hasUnsavedInput ? "status_already_saved_press_again" : "status_already_saved");
+    return;
+  }
+
+  const { memberFolderId, refreshed } = await resolveTargetFolder();
+  const form = currentFormValues(memberFolderId);
+  const changes = changedFields(values, form);
+  if (Object.keys(changes).length === 0) {
+    await getSavedLink(); // 그사이 지워졌는데 저장됐다고 알리지 않는다
+    showSaved(isNew ? "status_saved" : "status_already_saved", refreshed);
+    return;
+  }
+
+  try {
+    await updateBookmark(bookmarkId, changes);
+  } catch (error) {
+    if (error?.code === "B001") throw localizedError("error_folder_has_link");
+    forgetIfDeleted(error);
+  }
+  state.savedLink.values = { ...form, displayTitle: form.displayTitle || values.displayTitle };
+  showSaved("status_saved", refreshed);
+}
+
 async function saveBookmark({ silent = false } = {}) {
   if (state.busy || !state.tab?.url) {
     return false;
   }
 
+  cancelDeleteConfirm();
   setBusy(true);
   setStatus("loading", silent ? "status_saving_auto" : "status_saving");
-  const pendingFolderName = state.pendingFolderName;
   try {
-    const result = await createBookmark(buildBookmarkPayload());
-    state.savedBookmarkId = result.bookmarkId;
-    let folderRefreshFailed = false;
-
-    if (pendingFolderName) {
-      const resolvedFolderId = Number(result.resolvedFolderId);
-      state.pendingFolderName = null;
-      state.selectedFolderId = Number.isFinite(resolvedFolderId) && resolvedFolderId > 0
-        ? resolvedFolderId
-        : null;
-      state.selectedFolderName = pendingFolderName;
-      renderFolders();
-
-      try {
-        state.folders = await getFolders();
-        const resolvedFolder = findFolderById(resolvedFolderId)
-          ?? findFolderByName(pendingFolderName);
-        if (resolvedFolder) {
-          state.selectedFolderId = Number(resolvedFolder.memberFolderId);
-          state.selectedFolderName = resolvedFolder.folderName;
-        }
-        renderFolders();
-      } catch {
-        folderRefreshFailed = true;
-      }
-    }
-    const successMessage = t(result.created ? "status_saved" : "status_already_saved");
-    setStatusMessage(
-      "success",
-      folderRefreshFailed ? `${successMessage} ${t("status_suffix_folder_refresh")}` : successMessage
-    );
+    await (state.savedLink ? updateSavedLink() : createLink());
     return true;
   } catch (error) {
     setStatusMessage("error", describeError(error));
@@ -593,6 +715,7 @@ async function analyzeCurrentLink() {
     return;
   }
 
+  cancelDeleteConfirm();
   setBusy(true);
   setStatus("loading", "status_analyzing");
   
@@ -612,15 +735,14 @@ async function analyzeCurrentLink() {
     if (Array.isArray(result?.suggestedTags)) {
       applySuggestedTags(result.suggestedTags);
     }
+    // 추천 폴더가 없으면 지금 고른 폴더를 그대로 둔다
     const suggestedFolder = result?.suggestedFolder;
-    state.pendingFolderName = null;
-    state.selectedFolderId = null;
-    state.selectedFolderName = null;
 
     if (suggestedFolder?.isExisting) {
       const memberFolderId = Number(suggestedFolder.memberFolderId);
       if (Number.isFinite(memberFolderId) && memberFolderId > 0) {
         const cachedFolder = findFolderById(memberFolderId);
+        state.pendingFolderName = null;
         state.selectedFolderId = memberFolderId;
         state.selectedFolderName = suggestedFolder.folderName?.trim()
           || cachedFolder?.folderName
@@ -628,6 +750,9 @@ async function analyzeCurrentLink() {
       }
     } else if (suggestedFolder?.folderName?.trim()) {
       const existingFolder = findFolderByName(suggestedFolder.folderName);
+      state.pendingFolderName = null;
+      state.selectedFolderId = null;
+      state.selectedFolderName = null;
       if (existingFolder) {
         state.selectedFolderId = Number(existingFolder.memberFolderId);
         state.selectedFolderName = existingFolder.folderName;
@@ -651,21 +776,40 @@ async function analyzeCurrentLink() {
   }
 }
 
-async function deleteCurrentBookmark() {
-  if (!state.savedBookmarkId) {
+function setDeleteConfirming(isConfirming) {
+  state.deleteConfirming = isConfirming;
+  els.deleteButton.classList.toggle("danger", isConfirming);
+  els.deleteButton.textContent = t(isConfirming ? "button_delete_confirm" : "button_delete");
+}
+
+function cancelDeleteConfirm() {
+  if (state.deleteConfirming) setDeleteConfirming(false);
+}
+
+async function deleteCurrentBookmark(event) {
+  if (!state.savedLink) {
     window.close();
     return;
   }
 
-  if (state.busy) {
+  // 두 번 빠르게 누른 것은 확인으로 보지 않는다
+  if (state.busy || event.detail > 1) {
     return;
   }
 
+  // 이번에 새로 저장한 링크가 아니면 예전에 저장한 것이므로 한 번 더 확인한다
+  if (!state.savedLink.isNew && !state.deleteConfirming) {
+    setDeleteConfirming(true);
+    setStatus("info", "status_delete_confirm");
+    return;
+  }
+
+  cancelDeleteConfirm();
   setBusy(true);
   setStatus("loading", "status_deleting");
   try {
-    await deleteBookmark(state.savedBookmarkId);
-    state.savedBookmarkId = null;
+    await deleteBookmark(state.savedLink.bookmarkId);
+    state.savedLink = null;
     setStatus("success", "status_deleted");
     setTimeout(() => window.close(), 800);
   } catch (error) {
@@ -685,6 +829,8 @@ async function handleProviderClick(event) {
   setStatus("loading", "status_logging_in");
   try {
     state.member = await loginWithProvider(provider);
+    // 다른 계정으로 로그인했으면 앞 계정이 저장한 링크와 고른 폴더를 이어 쓰지 않는다
+    if (state.savedLink && state.savedLink.memberId !== state.member.memberId) forgetAccountState();
     await setStoredMember(state.member);
     await loadFolders();
     showOnly("save");
@@ -692,14 +838,45 @@ async function handleProviderClick(event) {
     setBusy(false);
     await maybeAutoSave();
   } catch (error) {
-    await clearTokens();
+    if (!isLoginRejected(error) && await getTokens()) {
+      // 로그인은 됐지만 회원이나 폴더 정보를 받지 못했다
+      showOnly("retry");
+    } else {
+      await clearTokens();
+    }
     setStatusMessage("error", describeError(error, "error_login_failed"));
   } finally {
     setBusy(false);
   }
 }
 
+// 저장한 링크와 그 내용, 고른 폴더는 계정에 속하므로 계정이 바뀌면 비운다
+function forgetAccountState() {
+  cancelDeleteConfirm();
+  if (state.savedLink) {
+    // 입력 칸에 앞 계정이 저장한 내용이 들어 있다
+    renderTab();
+    els.noteInput.value = "";
+    els.tagsInput.value = "";
+    state.aiSuggestedTags = new Set();
+  }
+  state.savedLink = null;
+  state.pendingFolderName = null;
+  state.selectedFolderId = null;
+  state.selectedFolderName = null;
+}
+
+function showLoginRequired() {
+  showOnly("login");
+  setStatus("info", "status_login_required");
+}
+
 async function ensureSession() {
+  if (!await getTokens()) {
+    showLoginRequired();
+    return false;
+  }
+
   try {
     state.member = await getMember();
     await setStoredMember(state.member);
@@ -707,12 +884,32 @@ async function ensureSession() {
     showOnly("save");
     setStatus("hidden");
     return true;
-  } catch {
-    await clearTokens();
-    showOnly("login");
-    setStatus("info", "status_login_required");
+  } catch (error) {
+    if (isLoginRejected(error)) {
+      await clearTokens();
+      showLoginRequired();
+    } else {
+      // 서버 오류나 연결 실패다. 로그인을 유지하고 다시 시도할 수 있게 한다
+      showOnly("retry");
+      setStatus("hidden");
+    }
     return false;
   }
+}
+
+async function retrySession() {
+  if (state.busy) {
+    return;
+  }
+
+  setBusy(true);
+  setStatus("loading", "status_connecting");
+  try {
+    if (!await ensureSession()) return;
+  } finally {
+    setBusy(false);
+  }
+  await maybeAutoSave();
 }
 
 function fillSettingsFields() {
@@ -757,6 +954,8 @@ function bindEvents() {
       state.activePanelBeforeSettings = "unsupported";
     } else if (!els.loginPanel.classList.contains("hidden")) {
       state.activePanelBeforeSettings = "login";
+    } else if (!els.retryPanel.classList.contains("hidden")) {
+      state.activePanelBeforeSettings = "retry";
     } else {
       state.activePanelBeforeSettings = "save";
     }
@@ -818,6 +1017,7 @@ function bindEvents() {
       await clearTokens();
       state.member = null;
       state.folders = [];
+      forgetAccountState();
       
       await ensureSession();
       state.activePanelBeforeSettings = "login";
@@ -841,6 +1041,7 @@ function bindEvents() {
     window.close();
   });
   els.loginPanel.addEventListener("click", handleProviderClick);
+  els.retryButton.addEventListener("click", retrySession);
   els.saveForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     await saveBookmark();
@@ -935,8 +1136,7 @@ async function init() {
   }
 
   renderTab();
-  const sessionReady = await ensureSession();
-  if (sessionReady) {
+  if (await ensureSession()) {
     await maybeAutoSave();
   }
 }

@@ -15,6 +15,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.List;
+
 /**
  * Bookmark controller request DTOs.
  */
@@ -69,6 +71,7 @@ public class BookmarkRequests {
         private String sort = "Newest";
         private String query;
         private Long categoryId;
+        private List<String> tags;
         private Boolean unreadOnly;
         private Boolean savedTodayOnly;
         private Integer limit;
@@ -81,6 +84,7 @@ public class BookmarkRequests {
                     .sort(this.sort)
                     .query(normalizeQuery(this.query))
                     .categoryId(this.categoryId)
+                    .tags(this.tags)
                     .unreadOnly(Boolean.TRUE.equals(this.unreadOnly))
                     .savedTodayOnly(Boolean.TRUE.equals(this.savedTodayOnly))
                     .limit(normalizeLimit(this.limit))

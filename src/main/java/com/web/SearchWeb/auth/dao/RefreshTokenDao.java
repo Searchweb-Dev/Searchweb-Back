@@ -19,8 +19,11 @@ public interface RefreshTokenDao {
     // 특정 토큰 해시값 삭제
     void deleteByTokenHash(String tokenHash);
 
-    // 특정 회원 ID의 모든 토큰 삭제 (로그아웃 등)
-    void deleteByMemberId(Long memberId);
+    // 한 번의 로그인(세션)에서 발급한 토큰 모두 삭제
+    void deleteBySessionId(String sessionId);
+
+    // 특정 회원의 웹 세션 토큰 삭제 (확장 세션은 sessionId 접두사로 구분해 남긴다)
+    void deleteWebSessionsByMemberId(Long memberId, String extensionSessionPrefix);
 
     // 만료된 토큰 일괄 삭제
     int deleteExpired();

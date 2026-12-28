@@ -88,10 +88,20 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         // 3. 검증 통과 시에만 토큰 발급 (실패 시 이 아래는 실행되지 않음)
         CustomOAuth2Member oAuth2Member = (CustomOAuth2Member) authentication.getPrincipal();
         Long memberId = oAuth2Member.getMemberId();
+        boolean extensionLogin = isAuthorizedExtensionRedirectUri(targetUrl);
+        String refreshToken = null;
         try {
             authService.validateNotBlocked(memberId);
+            if (!extensionLogin) {
+                // 확인 직후 차단되면 여기서도 거절되므로 같은 자리에서 처리한다
+                refreshToken = authService.issueRefreshToken(memberId);
+            }
         } catch (AuthException e) {
             writeError(response, e);
+            return;
+        } catch (RuntimeException e) {
+            log.error("로그인 토큰 발급 중 서버 오류: memberId={}", memberId, e);
+            response.sendRedirect(LoginFailureReason.SERVER_ERROR.loginUrl(oauth2RedirectUri));
             return;
         }
         String authEvent = oAuth2Member.isNewMember() ? "sign_up" : "login";
@@ -101,7 +111,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
                 .replaceQueryParam("method", method)
                 .build()
                 .toUriString();
-        if (isAuthorizedExtensionRedirectUri(targetUrl)) {
+        if (extensionLogin) {
             String code = extensionAuthCodeService.issueCode(memberId);
             targetUrl = UriComponentsBuilder.fromUriString(targetUrl)
                     .replaceQueryParam("code", code)
@@ -111,7 +121,6 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
             return;
         }
 
-        String refreshToken = authService.issueRefreshToken(memberId);
         // 웹 로그인 성공 = 접속 (토큰 발급 트랜잭션 커밋 뒤, 실패해도 로그인 결과 불변)
         accessRecorder.record(memberId);
 

@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocale, useTranslations } from "next-intl";
 import { homePath, isLoginPath, loginPath } from "@/i18n/config";
+import { useAuthStore } from "@/lib/store/authStore";
 import { rememberPublicLocale } from "@/i18n/localeStore";
 import { LocaleSwitch, publicDividerClass, publicIconButtonClass } from "@/components/layout/LocaleSwitch";
 
@@ -47,7 +48,12 @@ export function LandingHeader({
     { name: t("features"), href: isLoginPage ? `${homePath(locale)}#features` : "#features" },
     { name: t("contact"), href: "https://relink.featurebase.app/en", isExternal: true },
   ];
-  const onLoginClick = () => rememberPublicLocale(locale);
+  // 로그인한 회원에게는 로그인 대신 내 링크로 가는 버튼을 보인다
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const entry = isAuthenticated
+    ? { label: t("myLinks"), href: "/my-links" }
+    : { label: t("login"), href: loginPath(locale) };
+  const onEntryClick = () => rememberPublicLocale(locale);
 
   return (
     <>
@@ -81,15 +87,15 @@ export function LandingHeader({
             ))}
             {!hideLoginAction && (
               <NextLink
-                href={loginPath(locale)}
-                onClick={onLoginClick}
+                href={entry.href}
+                onClick={onEntryClick}
                 className={`text-[13px] font-medium transition-colors ${
                   isLight
                     ? "text-slate-600 hover:text-slate-950 dark:text-slate-300 dark:hover:text-white"
                     : "text-slate-300 hover:text-white"
                 }`}
               >
-                {t("login")}
+                {entry.label}
               </NextLink>
             )}
           </nav>
@@ -183,14 +189,14 @@ export function LandingHeader({
                   
                   {!hideLoginAction && (
                     <NextLink
-                      href={loginPath(locale)}
+                      href={entry.href}
                       onClick={() => {
-                        onLoginClick();
+                        onEntryClick();
                         closeMenu();
                       }}
                       className="mt-4 flex items-center justify-center py-2.5 bg-[linear-gradient(135deg,#6d28d9,#8b5cf6)] text-white rounded-xl text-sm font-bold shadow-lg shadow-violet-600/20 active:scale-[0.98] transition-all"
                     >
-                      {t("login")}
+                      {entry.label}
                     </NextLink>
                   )}
                 </nav>

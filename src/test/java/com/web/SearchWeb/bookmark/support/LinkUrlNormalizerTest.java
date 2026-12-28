@@ -76,7 +76,7 @@ class LinkUrlNormalizerTest {
             assertThat(LinkUrlNormalizer.differsOnlyByPathEncoding(url)).as(url).isTrue();
         }
         for (String url : new String[]{"https://a.test/x%2Fy", "https://a.test/x%3Fy", "https://a.test/%25ED", "https://a.test/%ED%95%9C?id=1",
-                "https://a.test:8443/%ED%95%9C", "https://a.test/%ED%95%9C#a", "https://u:p@a.test/%ED%95%9C", "https://a.test/x/../%ED%95%9C", "bad url", ""}) {
+                "https://a.test:8443/%ED%95%9C", "https://a.test/%ED%95%9C#a", "https://u:p@a.test/%ED%95%9C", "https://a.test/x/../%ED%95%9C", "https://a.test/%80", "bad url", ""}) {
             assertThat(LinkUrlNormalizer.differsOnlyByPathEncoding(url)).as(url).isFalse();
         }
     }

@@ -11,10 +11,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Slf4j
@@ -26,12 +23,6 @@ public class MemberFolderServiceImpl implements MemberFolderService {
 
     private final MemberFolderJpaDao memberFolderJpaRepository;
     private final BookmarkDao bookmarkDao;
-    private MemberFolderService self;
-
-    @Autowired
-    public void setSelf(@Lazy MemberFolderService self) {
-        this.self = self;
-    }
 
     @Override
     @Transactional
@@ -113,7 +104,7 @@ public class MemberFolderServiceImpl implements MemberFolderService {
 
     // 고정된 루트 폴더 목록 조회
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public List<MemberFolder> listPinned(Long memberId) {
         // 루트 폴더 중 고정(pinned)되어 있고 유효한 타입(CUSTOM, UNORGANIZED)만 필터링하여 반환
         // 메서드 참조(MemberFolder::isPinned) 대신 람다 사용: Eclipse JDT null 분석 경고 회피
@@ -201,12 +192,22 @@ public class MemberFolderServiceImpl implements MemberFolderService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
+    public MemberFolder getForSavingLink(Long memberId, Long memberFolderId) {
+        MemberFolder folder = getOwnedFolder(memberId, memberFolderId);
+        // 확인한 직후 삭제되면 링크가 지워진 폴더에 남으므로, 폴더를 잡아 두고 다시 확인한다
+        memberFolderJpaRepository.holdActiveFolder(memberFolderId)
+            .orElseThrow(() -> new FolderException(FolderErrorCode.FOLDER_NOT_FOUND));
+        return folder;
+    }
+
+    @Override
+    @Transactional // 미분류 폴더를 만들 수 있어 읽기 전용이 아니다
     public List<MemberFolder> listRootFolders(Long memberId, Long ownerMemberId) {
         validateOwner(memberId, ownerMemberId);
         // 기존 회원 대상 lazy 백필: 조회 호출 시 미분류 폴더가 없으면 이 시점에 생성
         if (!memberFolderJpaRepository.existsByOwnerMemberIdAndFolderType(ownerMemberId, FolderType.UNORGANIZED)) {
-            self.getOrCreateUnorganizedFolderId(ownerMemberId);
+            getOrCreateUnorganizedFolderId(ownerMemberId);
         }
         return memberFolderJpaRepository.findAllByOwnerMemberIdAndParentFolderIdIsNull(ownerMemberId)
             .stream()
@@ -236,7 +237,9 @@ public class MemberFolderServiceImpl implements MemberFolderService {
         MemberFolder folder = getOwnedFolder(memberId, memberFolderId);
 
         // 입력값 검증 및 정규화 (null일 경우 기존 값 유지)
-        String resolvedFolderName = folderName == null ? folder.getFolderName() : normalizeFolderName(folderName);
+        String resolvedFolderName = folderName == null ? folder.getFolderName()
+            : folder.isUnorganized() && UNORGANIZED_FOLDER_NAME.equals(folderName.trim()) ? UNORGANIZED_FOLDER_NAME // 미분류 폴더만 이 이름을 쓸 수 있다
+            : normalizeFolderName(folderName);
         String resolvedDescription = description == null ? folder.getDescription() : normalizeDescription(description);
 
         // 폴더명 변경 시 중복 검사
@@ -355,7 +358,7 @@ public class MemberFolderServiceImpl implements MemberFolderService {
     }
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional
     public Long getOrCreateUnorganizedFolderId(Long memberId) {
         // 같은 회원의 모든 루트 폴더 생성과 직렬화한 뒤, 잠금 획득 후 상태를 다시 확인합니다.
         memberFolderJpaRepository.lockRootFolderNamespace(memberId);
@@ -411,8 +414,9 @@ public class MemberFolderServiceImpl implements MemberFolderService {
                 normalizedFolderName
             );
 
-        // 기존 폴더가 존재하면 해당 ID 반환
-        if (existing.isPresent()) {
+        // 기존 폴더가 존재하면 해당 ID 반환 (그사이 삭제됐으면 아래에서 새로 만든다)
+        if (existing.isPresent()
+            && memberFolderJpaRepository.holdActiveFolder(existing.get().getMemberFolderId()).isPresent()) {
             return existing.get().getMemberFolderId();
         }
 

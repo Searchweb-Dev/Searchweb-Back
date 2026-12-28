@@ -12,12 +12,14 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
 @Builder
 @Entity
+@DynamicUpdate // 이름 변경과 삭제가 겹쳐도 바꾼 칸만 저장해 서로 덮지 않는다
 @Table(name = "member_tag")
 public class MemberTag {
     @Id

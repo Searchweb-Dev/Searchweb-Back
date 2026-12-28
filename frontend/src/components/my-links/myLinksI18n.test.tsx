@@ -11,7 +11,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import MyLinksPage from '@/app/(ko)/my-links/page';
-import { RightPanel, formatRelativeTime } from './RightPanel';
+import { RightPanel } from './RightPanel';
+import { formatRelativeTime } from './linkTime';
 import { PinAction } from './PinAction';
 import { SortDropdown } from '@/components/ui/SortDropdown';
 import { Toaster } from '@/components/ui/Toaster';

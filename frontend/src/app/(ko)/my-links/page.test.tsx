@@ -5,17 +5,32 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import MyLinksPage from './page';
 import { fetchClient, ApiError } from '@/lib/api/fetchClient';
 import { useAuthStore } from '@/lib/store/authStore';
+import { useLinkStore } from '@/lib/store/linkStore';
 import { useFolderStore } from '@/lib/store/folderStore';
 import { useToastStore } from '@/lib/store/toastStore';
 import { useUIStore } from '@/lib/store/uiStore';
 import { FOLDER_TYPE, type FolderResponse } from '@/lib/types/folder';
+import type { BookmarkResponse, BookmarkSearchResponse } from '@/lib/types/bookmark';
 
 jest.mock('@/lib/api/fetchClient', () => ({ ...jest.requireActual('@/lib/api/fetchClient'), fetchClient: jest.fn() }));
 jest.mock('@/lib/analytics', () => ({ ANALYTICS_EVENTS: {}, trackEvent: jest.fn() }));
 jest.mock('@/components/my-links/RightPanel', () => ({ RightPanel: () => null }));
 jest.mock('@/lib/api/bookmarkApi', () => ({
-  useBookmarks: () => ({ data: undefined, isFetching: false, isError: false }),
+  useBookmarks: (params: { limit?: number }, options?: { enabled?: boolean }) => ({
+    data: params.limit === 1 ? mockAllLinks : options?.enabled ? mockFound : undefined,
+    isFetching: false, isError: mockSearchError, refetch: jest.fn(),
+  }),
+  useRecordBookmarkView: () => ({ mutate: mockRecordView }),
 }));
+const mockRecordView = jest.fn();
+let mockAllLinks: { totalCount: number } | undefined;
+let mockFound: BookmarkSearchResponse | undefined;
+let mockSearchError = false;
+const link = (id: number, memberFolderId: number): BookmarkResponse => ({
+  bookmarkId: id, linkId: id, memberFolderId, displayTitle: `Docs ${id}`, note: null, primaryCategoryId: null, viewCount: 0,
+  lastViewedAt: null, tags: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: null,
+  link: { originalUrl: `https://docs${id}.example/a` } as BookmarkResponse['link'],
+});
 
 const api = fetchClient as jest.Mock;
 const make = (id: number, name: string, pinned = false, type: FolderResponse['folderType'] = FOLDER_TYPE.CUSTOM): FolderResponse => ({
@@ -71,6 +86,9 @@ function watchSingleExposure() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAllLinks = undefined;
+  mockFound = undefined;
+  mockSearchError = false;
   remote = [make(1, 'One'), make(2, 'Two'), make(3, 'Three', true), make(4, 'Four'), make(5, 'Inbox', false, FOLDER_TYPE.UNORGANIZED)];
   serve();
   useAuthStore.setState({ member: { memberId: 1 } as NonNullable<ReturnType<typeof useAuthStore.getState>['member']>, isInitializing: false });
@@ -132,14 +150,69 @@ test('a folder created with Pin ON appears only in Pinned after the creation ref
   expect(names(myFolderRegion())).not.toContain('Created');
 });
 
-test('search and the Unorganized filter list only unpinned folders, with matching counts', () => {
-  remote = [make(1, 'Alpha one'), make(2, 'Alpha two', true), make(5, 'Inbox', true, FOLDER_TYPE.UNORGANIZED)];
-  useFolderStore.setState({ searchQuery: 'alpha', searchScope: 'folders' });
+describe('검색과 필터 결과', () => {
+  const results = () => screen.getByRole('group', { name: 'Folder search results' });
+  const linkResults = () => screen.getByRole('region', { name: 'Link search results' });
+
+  test('고정한 폴더도 폴더 검색과 미분류 필터 결과에 나오고 개수가 맞는다', () => {
+    remote = [make(1, 'Alpha one'), make(2, 'Alpha two', true), make(5, 'Inbox', true, FOLDER_TYPE.UNORGANIZED)];
+    useFolderStore.setState({ searchQuery: 'alpha', searchScope: 'folders' });
+    setup();
+    expect(names(results())).toEqual(['Alpha two', 'Alpha one']);
+    expect(screen.getByText('2 folders found')).toBeInTheDocument();
+    expect(names(pinnedRegion())).toEqual(['Inbox', 'Alpha two']);
+    // 고정 영역과 결과에 같은 폴더가 있어도 이동 효과의 대상은 하나뿐이다
+    expect(document.querySelectorAll('[data-flip-id="2"]')).toHaveLength(1);
+    act(() => useFolderStore.setState({ searchQuery: '', unorganizedFilter: true }));
+    expect(names(results())).toEqual(['Inbox']);
+  });
+
+  test('찾은 링크를 Links 구역에 보여 주고, 누르면 새 탭으로 열며 읽음을 기록한다', () => {
+    mockFound = { bookmarks: [link(10, 3), link(11, 1)], matchingFolderIds: [3, 1], totalCount: 136 };
+    useFolderStore.setState({ searchQuery: 'docs', searchScope: 'all' });
+    setup();
+    expect(names(results())).toEqual(['Three', 'One']);
+    expect(screen.getByText('2 folders & 136 links found')).toBeInTheDocument();
+    const found = within(linkResults()).getAllByRole('link');
+    expect(found.map((el) => el.getAttribute('href'))).toEqual(['https://docs10.example/a', 'https://docs11.example/a']);
+    expect(found[0]).toHaveAttribute('target', '_blank');
+    expect(found[0]).toHaveTextContent('docs10.example · Three');
+    fireEvent.click(found[0]);
+    expect(mockRecordView).toHaveBeenCalledWith(10);
+
+    useUIStore.setState({ rightPanelOpen: false });
+    // 패널에 다른 검색어와 태그 조건이 남아 있어도, 지금 보이는 결과의 전체를 연다
+    act(() => useLinkStore.setState((state) => ({ filters: { ...state.filters, searchQuery: 'other', selectedTags: ['rare'] } })));
+    fireEvent.click(within(linkResults()).getByRole('button', { name: '전체 136개 보기' }));
+    expect(useUIStore.getState().rightPanelOpen).toBe(true);
+    expect(useLinkStore.getState().filters).toMatchObject({ searchQuery: 'docs', selectedTags: [] });
+  });
+
+  test('폴더 이름만 검색하면 링크를 보여 주지 않고, 찾은 것이 없을 때만 없다고 안내한다', () => {
+    mockFound = { bookmarks: [link(10, 9)], matchingFolderIds: [9], totalCount: 1 };
+    useFolderStore.setState({ searchQuery: 'zzz', searchScope: 'all' });
+    setup();
+    expect(within(linkResults()).getAllByRole('link')).toHaveLength(1);
+    expect(screen.queryByText('No results match your search')).toBeNull();
+    act(() => useFolderStore.setState({ searchScope: 'folders' }));
+    expect(screen.queryByRole('region', { name: 'Link search results' })).toBeNull();
+    expect(screen.getByText('No results match your search')).toBeInTheDocument();
+  });
+
+  test('검색에 실패하면 결과가 없다고 하지 않고 실패를 알린다', () => {
+    mockSearchError = true;
+    useFolderStore.setState({ searchQuery: 'zzz', searchScope: 'links' });
+    setup();
+    expect(screen.getByRole('alert')).toHaveTextContent('링크를 검색하지 못했습니다.');
+    expect(screen.queryByText('No results match your search')).toBeNull();
+  });
+});
+
+test('All Links 개수는 링크 목록과 같은 전체 개수이고, 동작이 없는 Filter 버튼은 없다', () => {
+  mockAllLinks = { totalCount: 136 };
   setup();
-  const results = screen.getByRole('group', { name: 'Folder search results' });
-  expect(names(results)).toEqual(['Alpha one']);
-  expect(screen.getByText('1 folders found')).toBeInTheDocument();
-  expect(names(pinnedRegion())).toEqual(['Inbox', 'Alpha two']);
+  expect(within(myFolderRegion()).getByText(/^136 links$/i)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Filter$/ })).toBeNull();
 });
 
 test('while the pinned query is still loading, root pinned flags already keep the folder out of My Folder', () => {

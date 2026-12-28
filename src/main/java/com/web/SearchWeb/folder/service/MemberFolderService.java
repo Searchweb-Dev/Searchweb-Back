@@ -15,6 +15,9 @@ public interface MemberFolderService {
 
     MemberFolder get(Long memberId, Long memberFolderId);
 
+    /** 링크를 넣을 폴더를 확인하고, 호출한 트랜잭션이 끝날 때까지 삭제되지 않게 한다. */
+    MemberFolder getForSavingLink(Long memberId, Long memberFolderId);
+
     List<MemberFolder> listRootFolders(Long memberId, Long ownerMemberId);
 
     List<MemberFolder> listChildren(Long memberId, Long ownerMemberId, Long parentFolderId);

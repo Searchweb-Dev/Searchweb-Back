@@ -66,11 +66,16 @@
         <result property="deletedAt" column="deleted_at"/>
     </resultMap>
 
+    <!-- 회원에게 보여 주는 주소. 검색도 이 값으로만 해서, 다른 회원이 저장한 원본 주소로는 찾아지지 않게 한다. -->
+    <sql id="visibleOriginalUrl">
+        CASE WHEN l.created_by_member_id = msl.created_by_member_id THEN l.original_url
+                    ELSE l.canonical_url END
+    </sql>
+
     <!-- 북마크 응답에 싣는 링크 정보. 링크는 여러 회원이 함께 쓰므로 원본 주소는 링크를 만든 회원에게만 주고,
          다른 회원에게는 표준 주소를 준다. domain 에 주소 전체가 들어간 예전 데이터도 다른 회원에게는 주지 않는다. -->
     <sql id="visibleLinkColumns">
-        CASE WHEN l.created_by_member_id = msl.created_by_member_id THEN l.original_url
-                    ELSE l.canonical_url END AS original_url,
+        <include refid="visibleOriginalUrl"/> AS original_url,
                l.canonical_url,
                CASE WHEN l.created_by_member_id = msl.created_by_member_id OR l.domain !~ '[/?@]' THEN l.domain
                     END AS domain,
@@ -145,22 +150,8 @@
                mt.tag_name
           FROM (
             SELECT msl.*
-              FROM member_saved_link msl
-              JOIN link l
-                ON msl.link_id = l.link_id
-            <include refid="bookmarkSearchPredicates" />
-             ORDER BY
-            <choose>
-                <when test="sort == 'Newest'">
-                    msl.updated_at DESC, msl.member_saved_link_id DESC
-                </when>
-                <when test="sort == 'Oldest'">
-                    msl.updated_at ASC, msl.member_saved_link_id ASC
-                </when>
-                <otherwise>
-                    msl.updated_at DESC, msl.member_saved_link_id DESC
-                </otherwise>
-            </choose>
+            <include refid="bookmarkSearchBase" />
+             ORDER BY <include refid="bookmarkOrder"/>
              LIMIT #{limit, jdbcType=INTEGER}
              OFFSET #{offset, jdbcType=INTEGER}
           ) msl
@@ -172,18 +163,7 @@
           LEFT JOIN member_tag mt
             ON mslt.member_tag_id = mt.member_tag_id
            AND mt.deleted_at IS NULL
-         ORDER BY
-        <choose>
-            <when test="sort == 'Newest'">
-                msl.updated_at DESC, msl.member_saved_link_id DESC
-            </when>
-            <when test="sort == 'Oldest'">
-                msl.updated_at ASC, msl.member_saved_link_id ASC
-            </when>
-            <otherwise>
-                msl.updated_at DESC, msl.member_saved_link_id DESC
-            </otherwise>
-        </choose>,
+         ORDER BY <include refid="bookmarkOrder"/>,
                  mt.tag_name ASC
     </select>
 
@@ -191,23 +171,32 @@
     <!-- 검색 조건에 매칭되는 폴더 ID 목록 조회 -->
     <select id="selectMatchingFolderIds" parameterType="com.web.SearchWeb.bookmark.service.command.BookmarkSearchCommand" resultType="long">
         SELECT DISTINCT msl.member_folder_id
-          FROM member_saved_link msl
-          JOIN link l
-            ON msl.link_id = l.link_id
-        <include refid="bookmarkSearchPredicates" />
+        <include refid="bookmarkSearchBase" />
     </select>
     
     <!-- 전체 검색 결과 개수 조회 -->
     <select id="countBookmarkList" parameterType="com.web.SearchWeb.bookmark.service.command.BookmarkSearchCommand" resultType="int">
         SELECT COUNT(*)
+        <include refid="bookmarkSearchBase" />
+    </select>
+
+    <!-- 목록 정렬: 화면에 보이는 저장일 또는 제목 순서. 값이 같으면 번호로 정해 다음 쪽에서 빠지거나 겹치지 않게 한다. -->
+    <sql id="bookmarkOrder">
+        <choose>
+            <when test="sort == 'Oldest'">msl.created_at ASC, msl.member_saved_link_id ASC</when>
+            <when test="sort == 'Alphabetical'">LOWER(msl.display_title) ASC, msl.member_saved_link_id ASC</when>
+            <otherwise>msl.created_at DESC, msl.member_saved_link_id DESC</otherwise>
+        </choose>
+    </sql>
+
+    <!-- 목록, 개수, 매칭 폴더가 함께 쓰는 검색 대상과 조건. 삭제된 폴더에 남은 링크는 뺀다 (폴더 카드, 달력과 같은 기준). -->
+    <sql id="bookmarkSearchBase">
           FROM member_saved_link msl
           JOIN link l
             ON msl.link_id = l.link_id
-        <include refid="bookmarkSearchPredicates" />
-    </select>
-
-    <!-- 검색 조건 공통 Predicate -->
-    <sql id="bookmarkSearchPredicates">
+          JOIN member_folder mf
+            ON msl.member_folder_id = mf.member_folder_id
+           AND mf.deleted_at IS NULL
         <where>
             AND msl.created_by_member_id = #{memberId}
             AND msl.deleted_at IS NULL
@@ -218,7 +207,32 @@
                 AND msl.primary_category_id = #{categoryId}
             </if>
             <if test="query != null and query != ''">
-                AND LOWER(msl.display_title) LIKE '%' || LOWER(#{query}) || '%' ESCAPE '\'
+                AND (LOWER(msl.display_title) LIKE '%' || LOWER(#{query}) || '%' ESCAPE '\'
+                  OR LOWER(msl.note) LIKE '%' || LOWER(#{query}) || '%' ESCAPE '\'
+                  OR LOWER(<include refid="visibleOriginalUrl"/>) LIKE '%' || LOWER(#{query}) || '%' ESCAPE '\'
+                  OR EXISTS (
+                      SELECT 1
+                        FROM member_saved_link_tag qst
+                        JOIN member_tag qt
+                          ON qst.member_tag_id = qt.member_tag_id
+                       WHERE qst.member_saved_link_id = msl.member_saved_link_id
+                         AND qst.deleted_at IS NULL
+                         AND qt.deleted_at IS NULL
+                         AND LOWER(qt.tag_name) LIKE '%' || LOWER(#{query}) || '%' ESCAPE '\'
+                  ))
+            </if>
+            <if test="tags != null and !tags.isEmpty()">
+                AND EXISTS (
+                    SELECT 1
+                      FROM member_saved_link_tag fst
+                      JOIN member_tag ft
+                        ON fst.member_tag_id = ft.member_tag_id
+                     WHERE fst.member_saved_link_id = msl.member_saved_link_id
+                       AND fst.deleted_at IS NULL
+                       AND ft.deleted_at IS NULL
+                       AND ft.tag_name IN
+                    <foreach collection="tags" item="tag" open="(" separator="," close=")">#{tag}</foreach>
+                )
             </if>
             <if test="unreadOnly == true">
                 AND msl.view_count = 0

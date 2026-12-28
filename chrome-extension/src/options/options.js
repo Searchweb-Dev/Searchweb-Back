@@ -1,7 +1,7 @@
 import { logout } from "../shared/auth.js";
 import { getRedirectURL } from "../shared/browserApi.js";
 import { getSettings, setSettings } from "../shared/storage.js";
-import { getMember } from "../shared/api.js";
+import { getMember, isLoginRejected } from "../shared/api.js";
 import { IS_DEV } from "../shared/config.js";
 import { describeError } from "../shared/errors.js";
 import { applyI18n, t } from "../shared/i18n.js";
@@ -82,8 +82,9 @@ async function init() {
     } else {
       accountLabel.classList.add("hidden");
     }
-  } catch {
+  } catch (error) {
     accountLabel.classList.add("hidden");
+    if (!isLoginRejected(error)) setStatus(describeError(error));
   }
 }
 
