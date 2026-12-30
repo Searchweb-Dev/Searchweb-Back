@@ -71,7 +71,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
             log.warn("OAuth2 Success Handler - 허용되지 않은 리다이렉트 URI: {}", e.getMessage());
             // 허용 목록에 없는 확장이면 이 창에서 다시 로그인해도 확장은 로그인되지 않으므로 이유를 알린다
             targetUrl = extensionClients.isExtensionRedirectUri(authorizationRequestRepository.loadRedirectUri(request))
-                    ? LoginFailureReason.EXTENSION_NOT_ALLOWED.loginUrl(oauth2RedirectUri)
+                    ? LoginFailureReason.extensionNotAllowedUrl(oauth2RedirectUri, request)
                     : UriComponentsBuilder.fromUriString(oauth2RedirectUri)
                             .queryParam("error", "invalid_redirect_uri")
                             .build().toUriString();

@@ -12,8 +12,9 @@ function buildOAuthUrl(apiBaseUrl, provider, redirectUri) {
 
 // 서버(LoginFailureReason.java)가 확장 주소로 보내는 실패 이유 → 문구 키
 const LOGIN_ERROR_KEYS = Object.freeze({
+  cancelled: "error_login_denied",
   email_in_use: "error_login_email_in_use",
-  server_error: "error_server_unavailable"
+  server_error: "error_login_server"
 });
 
 async function openLoginWindow(loginUrl) {

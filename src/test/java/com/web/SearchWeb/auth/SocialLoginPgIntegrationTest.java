@@ -79,6 +79,7 @@ class SocialLoginPgIntegrationTest {
     static final String SECRET = "cGctaXQtb25seS10ZXN0LXNlY3JldC1rZXktMzItYnl0ZXMtbWluIQ==";
     private static final String STORE_ID = "mhbdhnlhgcnibghjipemhoccomepodce";
     private static final String STORE_EXTENSION = "https://" + STORE_ID + ".chromiumapp.org/callback";
+    private static final String OTHER_EXTENSION = "https://abcdefghijklmnopabcdefghijklmnop.chromiumapp.org/callback";
     private static final String LOGIN = "http://localhost:4000/login?error=";
     private static final String CALLBACK = "http://localhost:4000/auth/callback";
     static final ObjectMapper om = new ObjectMapper();
@@ -147,12 +148,17 @@ class SocialLoginPgIntegrationTest {
     }
 
     private HttpResponse<String> login(String redirectUri) throws Exception {
+        return login(redirectUri, "code=c");
+    }
+
+    /** result: 제공자가 콜백에 붙이는 결과 (code=… 또는 error=…) */
+    private HttpResponse<String> login(String redirectUri, String result) throws Exception {
         HttpResponse<String> start = get("/oauth2/authorization/google" + (redirectUri == null ? "" : "?redirect_uri=" + redirectUri), null);
         String location = start.headers().firstValue("Location").orElseThrow();
         String state = UriComponentsBuilder.fromUriString(location).build().getQueryParams().getFirst("state");
         String cookies = start.headers().allValues("Set-Cookie").stream()
                 .map(c -> c.split(";", 2)[0]).collect(Collectors.joining("; "));
-        return get("/login/oauth2/code/google?code=c&state=" + state, cookies);
+        return get("/login/oauth2/code/google?" + result + "&state=" + state, cookies);
     }
 
     private HttpResponse<String> get(String path, String cookies) throws Exception {
@@ -268,7 +274,7 @@ class SocialLoginPgIntegrationTest {
     @Test
     void otherExtensionCannotLogIn() throws Exception {
         profile("1", "회원", "ext@s.test");
-        assertThat(location(login("https://abcdefghijklmnopabcdefghijklmnop.chromiumapp.org/callback"))).isEqualTo(LOGIN + "extension_not_allowed");
+        assertThat(location(login(OTHER_EXTENSION))).isEqualTo(LOGIN + "extension_not_allowed");
         assertThat(exchange("any", "chrome-extension://abcdefghijklmnopabcdefghijklmnop")).isEqualTo(403);
     }
 
@@ -277,6 +283,13 @@ class SocialLoginPgIntegrationTest {
         jdbc.update("INSERT INTO member(email, login_id, password_hash, member_name) VALUES ('same@s.test', 'kakao9', 'x', '먼저')");
         profile("1", "나중", "same@s.test");
         assertThat(location(login(STORE_EXTENSION))).isEqualTo(STORE_EXTENSION + "?error=email_in_use");
+    }
+
+    @Test
+    void cancelledLoginTellsExtensionButWebKeepsGeneralReason() throws Exception {
+        assertThat(location(login(STORE_EXTENSION, "error=access_denied"))).isEqualTo(STORE_EXTENSION + "?error=cancelled");
+        assertThat(location(login(OTHER_EXTENSION, "error=access_denied"))).isEqualTo(LOGIN + "extension_not_allowed");
+        assertThat(location(login(null, "error=access_denied"))).isEqualTo(LOGIN + "login_failed");
     }
 
     // ---------- 웹과 확장 세션 ----------

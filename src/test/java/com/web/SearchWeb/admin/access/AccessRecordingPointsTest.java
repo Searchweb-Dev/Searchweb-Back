@@ -124,6 +124,12 @@ class AccessRecordingPointsTest {
         MockHttpServletResponse res = new MockHttpServletResponse();
         handler.onAuthenticationSuccess(requestWithRedirect("https://unknownextension.chromiumapp.org/callback"), res, auth(7L));
         assertThat(res.getRedirectedUrl()).isEqualTo("http://localhost:4000/login?error=extension_not_allowed");
+
+        MockHttpServletRequest english = requestWithRedirect("https://unknownextension.chromiumapp.org/callback");
+        english.addHeader("Accept-Language", "en-US,en;q=0.9,ko;q=0.8");
+        MockHttpServletResponse englishRes = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(english, englishRes, auth(7L));
+        assertThat(englishRes.getRedirectedUrl()).isEqualTo("http://localhost:4000/en/login?error=extension_not_allowed");
         verifyNoInteractions(authService, codeService, recorder);
     }
 

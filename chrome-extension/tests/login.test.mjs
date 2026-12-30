@@ -90,7 +90,8 @@ test("실패 직후에 팝업이 닫혀도 이유를 잃지 않는다", async ()
 for (const [code, key] of [
   ["login_failed", "error_login_failed"],
   ["email_in_use", "error_login_email_in_use"],
-  ["server_error", "error_server_unavailable"],
+  ["server_error", "error_login_server"],
+  ["cancelled", "error_login_denied"],
   ["모르는 값", "error_login_failed"]
 ]) {
   test(`서버가 보낸 실패 이유 ${code} → ${key}`, async () => {
@@ -112,6 +113,15 @@ test("팝업이 닫힌 사이 실패하면 이유를 남겨 다음에 한 번만
   assert.equal(popupOpened, 1);
   assert.equal((await takeLoginError()).messageKey, "error_login_email_in_use");
   assert.equal(await takeLoginError(), null);
+});
+
+test("제공자 화면에서 취소하면 팝업을 다시 열어 이유를 보여 준다", async () => {
+  const { closePopup } = await start();
+  closePopup();
+  finishLogin(`${CALLBACK}?error=cancelled`);
+  await settle();
+  assert.equal(popupOpened, 1);
+  assert.equal(env.store.loginError.messageKey, "error_login_denied");
 });
 
 test("사용자가 로그인 창을 닫으면 팝업을 다시 띄우지 않는다", async () => {
