@@ -10,6 +10,7 @@ import com.web.SearchWeb.auth.service.AuthService;
 import com.web.SearchWeb.auth.service.ExtensionAuthCodeService;
 import com.web.SearchWeb.config.jwt.JwtProperties;
 import com.web.SearchWeb.config.jwt.OAuth2SuccessHandler;
+import com.web.SearchWeb.config.security.ExtensionClients;
 import com.web.SearchWeb.config.security.HttpCookieOAuth2AuthorizationRequestRepository;
 import com.web.SearchWeb.member.dto.CustomOAuth2Member;
 import com.web.SearchWeb.member.dto.Response.OAuth2Response;
@@ -43,6 +44,8 @@ class AccessRecordingPointsTest {
     private static final String WEB = "http://localhost:4000/auth/callback";
     private static final String EXT = "https://abcdefghijklmnop.chromiumapp.org/";
 
+    private static final String STORE_ID = "mhbdhnlhgcnibghjipemhoccomepodce";
+
     private AuthService authService;
     private ExtensionAuthCodeService codeService;
     private AccessRecorder recorder;
@@ -55,10 +58,11 @@ class AccessRecordingPointsTest {
         codeService = mock(ExtensionAuthCodeService.class);
         recorder = mock(AccessRecorder.class);
         JwtProperties props = new JwtProperties("x".repeat(44), 60_000, 600_000, "/api/auth");
-        handler = new OAuth2SuccessHandler(authService, codeService, props,
-                mock(HttpCookieOAuth2AuthorizationRequestRepository.class), recorder, new ObjectMapper());
+        HttpCookieOAuth2AuthorizationRequestRepository requests = mock(HttpCookieOAuth2AuthorizationRequestRepository.class);
+        when(requests.loadRedirectUri(any())).thenCallRealMethod();
+        handler = new OAuth2SuccessHandler(authService, codeService, props, requests, recorder, new ObjectMapper(),
+                new ExtensionClients(STORE_ID, EXT, ""));
         ReflectionTestUtils.setField(handler, "oauth2RedirectUri", WEB);
-        ReflectionTestUtils.setField(handler, "extensionAllowedRedirectUris", EXT);
         ReflectionTestUtils.setField(handler, "cookieSecure", false);
         extension = new ExtensionAuthController(authService, codeService, recorder);
     }
@@ -105,6 +109,30 @@ class AccessRecordingPointsTest {
         // 코드 발급 단계는 아직 로그인 완료가 아니다 → 교환 성공 때 기록
         verifyNoInteractions(recorder);
         assertThat(res.getRedirectedUrl()).contains("code=code-1");
+    }
+
+    @Test
+    void storeExtensionIsAllowedWithoutEnvironmentSetting() throws Exception {
+        when(codeService.issueCode(7L)).thenReturn("code-1");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(requestWithRedirect("https://" + STORE_ID + ".chromiumapp.org/callback"), res, auth(7L));
+        assertThat(res.getRedirectedUrl()).startsWith("https://" + STORE_ID + ".chromiumapp.org/callback?").contains("code=code-1");
+    }
+
+    @Test
+    void unknownExtensionGoesToLoginWithReason() throws Exception {
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(requestWithRedirect("https://unknownextension.chromiumapp.org/callback"), res, auth(7L));
+        assertThat(res.getRedirectedUrl()).isEqualTo("http://localhost:4000/login?error=extension_not_allowed");
+        verifyNoInteractions(authService, codeService, recorder);
+    }
+
+    @Test
+    void serverErrorDuringExtensionLoginReturnsToExtension() throws Exception {
+        when(codeService.issueCode(7L)).thenThrow(new IllegalStateException("down"));
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        handler.onAuthenticationSuccess(requestWithRedirect(EXT), res, auth(7L));
+        assertThat(res.getRedirectedUrl()).isEqualTo(EXT + "?error=server_error");
     }
 
     @Test

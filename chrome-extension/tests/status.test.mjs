@@ -59,10 +59,10 @@ test("popup.js: 모든 상태 호출이 대응표의 종류값을 쓴다", () =>
   for (const [kind, keys] of Object.entries(EXPECTED)) {
     for (const key of keys) assert.equal(kindOfKey.get(key), kind, `${key} → ${kind}`);
   }
-  // 문구를 직접 넘기는 호출: 저장 결과(합성) success 1, 오류 error 7
+  // 문구를 직접 넘기는 호출: 저장 결과(합성) success 1, 오류 error 8(로그인 실패 이유 포함)
   const messageCalls = calls.filter((c) => c.message);
   assert.deepEqual(
     messageCalls.map((c) => c.kind).sort(),
-    ["error", "error", "error", "error", "error", "error", "error", "success"].sort()
+    ["error", "error", "error", "error", "error", "error", "error", "error", "success"].sort()
   );
 });

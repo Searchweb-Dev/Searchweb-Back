@@ -227,6 +227,12 @@
   "error_login_failed": {
     "message": "로그인에 실패했습니다."
   },
+  "error_login_cancelled": {
+    "message": "로그인 창이 닫혀 로그인하지 못했습니다."
+  },
+  "error_login_email_in_use": {
+    "message": "이미 다른 방법으로 가입된 이메일입니다. 처음 가입한 방법으로 로그인해 주세요."
+  },
   "error_settings_save_failed": {
     "message": "설정 저장에 실패했습니다."
   },

@@ -1,5 +1,6 @@
 package com.web.SearchWeb.config.security;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,7 +19,7 @@ public class HttpCookieOAuth2AuthorizationRequestRepository implements Authoriza
 
     public static final String OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_auth_request"; // 인증 요청 정보 보관 쿠키명
     public static final String REDIRECT_URI_PARAM_COOKIE_NAME = "redirect_uri";                  // 로그인 후 이동할 리다이렉트 경로 쿠키명
-    private static final int COOKIE_EXPIRE_SECONDS = 180;                                        // 쿠키 유효 기간 (3분, 인증 과정용)
+    private static final int COOKIE_EXPIRE_SECONDS = 600;                                        // 쿠키 유효 기간 (10분, 비밀번호와 2단계 인증을 입력할 시간)
 
     @Value("${app.cookie.secure}")
     private boolean cookieSecure;
@@ -60,6 +61,11 @@ public class HttpCookieOAuth2AuthorizationRequestRepository implements Authoriza
         return CookieUtils.getCookie(request, OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME)
                 .flatMap(cookie -> CookieUtils.deserialize(cookie, OAuth2AuthorizationRequest.class))
                 .orElse(null);
+    }
+
+    /** 로그인 후 이동할 주소. 저장된 값이 없으면 null */
+    public String loadRedirectUri(HttpServletRequest request) {
+        return CookieUtils.getCookie(request, REDIRECT_URI_PARAM_COOKIE_NAME).map(Cookie::getValue).orElse(null);
     }
 
     /**

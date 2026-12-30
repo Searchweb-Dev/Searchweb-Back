@@ -17,6 +17,7 @@
     "request_expired": "Your login request expired. Please log in again.",
     "email_in_use": "This email is already registered with another login method. Please use the one you signed up with.",
     "server_error": "We couldn't log you in because of a temporary server problem. Please try again in a moment.",
+    "extension_not_allowed": "This extension can't be used to log in. Close this window and reinstall ReLink from the Chrome Web Store.",
     "network_error": "We couldn't reach the server. Check your connection and try again."
   }
 }
