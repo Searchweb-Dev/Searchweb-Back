@@ -7,7 +7,7 @@ import com.web.SearchWeb.auth.error.AuthException;
 import com.web.SearchWeb.auth.service.AuthService;
 import com.web.SearchWeb.auth.service.ExtensionAuthCodeService;
 import com.web.SearchWeb.config.common.ApiResponse;
-import com.web.SearchWeb.config.security.CookieUtils;
+import com.web.SearchWeb.config.security.ExtensionClients;
 import com.web.SearchWeb.config.security.HttpCookieOAuth2AuthorizationRequestRepository;
 import com.web.SearchWeb.member.dto.CustomOAuth2Member;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,14 +21,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
 
-import jakarta.servlet.http.Cookie;
 import org.springframework.util.StringUtils;
 import org.springframework.web.util.UriComponentsBuilder;
 
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
-import java.util.Arrays;
 
 /**
  * OAuth2 로그인 성공 시 호출되는 핸들러.
@@ -45,12 +43,10 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
     private final HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository;
     private final AccessRecorder accessRecorder;
     private final ObjectMapper objectMapper;
+    private final ExtensionClients extensionClients;
 
     @Value("${app.oauth2.redirect-uri}")
     private String oauth2RedirectUri;
-
-    @Value("${app.extension.allowed-redirect-uris:}")
-    private String extensionAllowedRedirectUris;
 
     @Value("${app.cookie.secure}")
     private boolean cookieSecure;
@@ -73,9 +69,12 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         } catch (AuthException e) {
             // [개선] 검증 실패 시 서버 에러(500) 대신 안전한 실패 경로로 리다이렉트 (Controlled Auth Failure Redirect)
             log.warn("OAuth2 Success Handler - 허용되지 않은 리다이렉트 URI: {}", e.getMessage());
-            targetUrl = UriComponentsBuilder.fromUriString(oauth2RedirectUri)
-                    .queryParam("error", "invalid_redirect_uri")
-                    .build().toUriString();
+            // 허용 목록에 없는 확장이면 이 창에서 다시 로그인해도 확장은 로그인되지 않으므로 이유를 알린다
+            targetUrl = extensionClients.isExtensionRedirectUri(authorizationRequestRepository.loadRedirectUri(request))
+                    ? LoginFailureReason.extensionNotAllowedUrl(oauth2RedirectUri, request)
+                    : UriComponentsBuilder.fromUriString(oauth2RedirectUri)
+                            .queryParam("error", "invalid_redirect_uri")
+                            .build().toUriString();
             
             // 토큰 발급 없이 에러 URL로 즉시 리다이렉트
             response.sendRedirect(targetUrl);
@@ -88,11 +87,14 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         // 3. 검증 통과 시에만 토큰 발급 (실패 시 이 아래는 실행되지 않음)
         CustomOAuth2Member oAuth2Member = (CustomOAuth2Member) authentication.getPrincipal();
         Long memberId = oAuth2Member.getMemberId();
-        boolean extensionLogin = isAuthorizedExtensionRedirectUri(targetUrl);
+        boolean extensionLogin = extensionClients.isAllowedRedirectUri(targetUrl);
         String refreshToken = null;
+        String extensionCode = null;
         try {
             authService.validateNotBlocked(memberId);
-            if (!extensionLogin) {
+            if (extensionLogin) {
+                extensionCode = extensionAuthCodeService.issueCode(memberId);
+            } else {
                 // 확인 직후 차단되면 여기서도 거절되므로 같은 자리에서 처리한다
                 refreshToken = authService.issueRefreshToken(memberId);
             }
@@ -101,7 +103,9 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
             return;
         } catch (RuntimeException e) {
             log.error("로그인 토큰 발급 중 서버 오류: memberId={}", memberId, e);
-            response.sendRedirect(LoginFailureReason.SERVER_ERROR.loginUrl(oauth2RedirectUri));
+            response.sendRedirect(extensionLogin
+                    ? LoginFailureReason.SERVER_ERROR.appendTo(targetUrl)
+                    : LoginFailureReason.SERVER_ERROR.loginUrl(oauth2RedirectUri));
             return;
         }
         String authEvent = oAuth2Member.isNewMember() ? "sign_up" : "login";
@@ -112,9 +116,8 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
                 .build()
                 .toUriString();
         if (extensionLogin) {
-            String code = extensionAuthCodeService.issueCode(memberId);
             targetUrl = UriComponentsBuilder.fromUriString(targetUrl)
-                    .replaceQueryParam("code", code)
+                    .replaceQueryParam("code", extensionCode)
                     .build()
                     .toUriString();
             response.sendRedirect(targetUrl);
@@ -159,9 +162,8 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
     @Override
     protected String determineTargetUrl(HttpServletRequest request, HttpServletResponse response, Authentication authentication) {
         // 1. 쿠키에서 전송된 리다이렉트 URI를 가져오거나, 없으면 기본 설정된 URI 사용
-        String targetUrl = CookieUtils.getCookie(request, HttpCookieOAuth2AuthorizationRequestRepository.REDIRECT_URI_PARAM_COOKIE_NAME)
-                .map(Cookie::getValue)
-                .orElse(oauth2RedirectUri);
+        String savedUri = authorizationRequestRepository.loadRedirectUri(request);
+        String targetUrl = savedUri != null ? savedUri : oauth2RedirectUri;
 
         // 2. 상대 경로(/...)인 경우, 프론트엔드 기본 리다이렉트 URI(origin)를 기준으로 절대 URL로 정규화
         // 백엔드 도메인에서 실행되더라도 프론트엔드 origin으로 정확히 리다이렉트되도록 합니다.
@@ -185,7 +187,7 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
             return false;
         }
 
-        if (isAuthorizedExtensionRedirectUri(uri)) {
+        if (extensionClients.isAllowedRedirectUri(uri)) {
             return true;
         }
         // 모든 경로는 determineTargetUrl에서 절대 URL로 정규화되었으므로, 호스트와 포트를 엄격하게 비교합니다.
@@ -199,48 +201,5 @@ public class OAuth2SuccessHandler extends SimpleUrlAuthenticationSuccessHandler 
         } catch (Exception e) {
             return false;
         }
-    }
-
-    private boolean isAuthorizedExtensionRedirectUri(String uri) {
-        if (!StringUtils.hasText(uri) || !StringUtils.hasText(extensionAllowedRedirectUris)) {
-            return false;
-        }
-
-        URI targetUri;
-        try {
-            targetUri = URI.create(uri);
-        } catch (Exception e) {
-            return false;
-        }
-
-        return Arrays.stream(extensionAllowedRedirectUris.split(","))
-                .map(String::trim)
-                .filter(StringUtils::hasText)
-                .map(this::safeCreateUri)
-                .anyMatch(allowedUri -> allowedUri != null && isSameRedirectUri(allowedUri, targetUri));
-    }
-
-    private URI safeCreateUri(String uri) {
-        try {
-            return URI.create(uri);
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    private boolean isSameRedirectUri(URI allowedUri, URI targetUri) {
-        return equalsIgnoreCase(allowedUri.getScheme(), targetUri.getScheme())
-                && equalsIgnoreCase(allowedUri.getHost(), targetUri.getHost())
-                && allowedUri.getPort() == targetUri.getPort()
-                && normalizePath(allowedUri).equals(normalizePath(targetUri));
-    }
-
-    private boolean equalsIgnoreCase(String left, String right) {
-        return left != null && right != null && left.equalsIgnoreCase(right);
-    }
-
-    private String normalizePath(URI uri) {
-        String path = uri.getPath();
-        return path == null || path.isBlank() ? "/" : path;
     }
 }

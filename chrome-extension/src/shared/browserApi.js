@@ -30,6 +30,16 @@ export function getRedirectURL(path = "callback") {
   return browserApi.identity.getRedirectURL(path);
 }
 
+// 팝업을 다시 연다. 지원하지 않는 버전이거나 창이 앞에 있지 않으면 false
+export async function openPopup() {
+  try {
+    await browserApi.action.openPopup();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function launchWebAuthFlow(url, interactive = true) {
   return new Promise((resolve, reject) => {
     browserApi.identity.launchWebAuthFlow({ url, interactive }, (responseUrl) => {

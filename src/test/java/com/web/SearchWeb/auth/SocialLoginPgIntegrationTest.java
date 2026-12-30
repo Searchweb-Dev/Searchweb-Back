@@ -77,6 +77,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SocialLoginPgIntegrationTest {
 
     static final String SECRET = "cGctaXQtb25seS10ZXN0LXNlY3JldC1rZXktMzItYnl0ZXMtbWluIQ==";
+    private static final String STORE_ID = "mhbdhnlhgcnibghjipemhoccomepodce";
+    private static final String STORE_EXTENSION = "https://" + STORE_ID + ".chromiumapp.org/callback";
+    private static final String OTHER_EXTENSION = "https://abcdefghijklmnopabcdefghijklmnop.chromiumapp.org/callback";
     private static final String LOGIN = "http://localhost:4000/login?error=";
     private static final String CALLBACK = "http://localhost:4000/auth/callback";
     static final ObjectMapper om = new ObjectMapper();
@@ -141,12 +144,21 @@ class SocialLoginPgIntegrationTest {
 
     /** 로그인 버튼부터 콜백까지 진행하고 마지막 응답을 돌려준다. */
     private HttpResponse<String> login() throws Exception {
-        HttpResponse<String> start = get("/oauth2/authorization/google", null);
+        return login(null);
+    }
+
+    private HttpResponse<String> login(String redirectUri) throws Exception {
+        return login(redirectUri, "code=c");
+    }
+
+    /** result: 제공자가 콜백에 붙이는 결과 (code=… 또는 error=…) */
+    private HttpResponse<String> login(String redirectUri, String result) throws Exception {
+        HttpResponse<String> start = get("/oauth2/authorization/google" + (redirectUri == null ? "" : "?redirect_uri=" + redirectUri), null);
         String location = start.headers().firstValue("Location").orElseThrow();
         String state = UriComponentsBuilder.fromUriString(location).build().getQueryParams().getFirst("state");
         String cookies = start.headers().allValues("Set-Cookie").stream()
                 .map(c -> c.split(";", 2)[0]).collect(Collectors.joining("; "));
-        return get("/login/oauth2/code/google?code=c&state=" + state, cookies);
+        return get("/login/oauth2/code/google?" + result + "&state=" + state, cookies);
     }
 
     private HttpResponse<String> get(String path, String cookies) throws Exception {
@@ -165,6 +177,15 @@ class SocialLoginPgIntegrationTest {
             b.header("Cookie", "refreshToken=" + token).POST(HttpRequest.BodyPublishers.noBody());
         }
         return http.send(b.build(), HttpResponse.BodyHandlers.ofString()).statusCode();
+    }
+
+    private int exchange(String code, String origin) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/extension/exchange"))
+                .header("Content-Type", "application/json")
+                .header("Origin", origin)
+                .POST(HttpRequest.BodyPublishers.ofString(om.writeValueAsString(Map.of("code", code))))
+                .build();
+        return http.send(request, HttpResponse.BodyHandlers.ofString()).statusCode();
     }
 
     private static String location(HttpResponse<String> res) {
@@ -236,6 +257,39 @@ class SocialLoginPgIntegrationTest {
         profile("1", "회원", "x".repeat(300) + "@s.test"); // 이메일 칸(255자)을 넘겨 DB 오류를 낸다
         assertThat(location(login())).isEqualTo(LOGIN + "server_error");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM member", Long.class)).isZero();
+    }
+
+    // ---------- 확장 로그인 ----------
+
+    @Test
+    void storeExtensionLogsInWithoutEnvironmentSetting() throws Exception {
+        profile("1", "회원", "ext@s.test");
+        String redirect = location(login(STORE_EXTENSION));
+        assertThat(redirect).startsWith(STORE_EXTENSION + "?");
+        String code = UriComponentsBuilder.fromUriString(redirect).build().getQueryParams().getFirst("code");
+
+        assertThat(exchange(code, "chrome-extension://" + STORE_ID)).isEqualTo(200);
+    }
+
+    @Test
+    void otherExtensionCannotLogIn() throws Exception {
+        profile("1", "회원", "ext@s.test");
+        assertThat(location(login(OTHER_EXTENSION))).isEqualTo(LOGIN + "extension_not_allowed");
+        assertThat(exchange("any", "chrome-extension://abcdefghijklmnopabcdefghijklmnop")).isEqualTo(403);
+    }
+
+    @Test
+    void failedExtensionLoginReturnsToExtension() throws Exception {
+        jdbc.update("INSERT INTO member(email, login_id, password_hash, member_name) VALUES ('same@s.test', 'kakao9', 'x', '먼저')");
+        profile("1", "나중", "same@s.test");
+        assertThat(location(login(STORE_EXTENSION))).isEqualTo(STORE_EXTENSION + "?error=email_in_use");
+    }
+
+    @Test
+    void cancelledLoginTellsExtensionButWebKeepsGeneralReason() throws Exception {
+        assertThat(location(login(STORE_EXTENSION, "error=access_denied"))).isEqualTo(STORE_EXTENSION + "?error=cancelled");
+        assertThat(location(login(OTHER_EXTENSION, "error=access_denied"))).isEqualTo(LOGIN + "extension_not_allowed");
+        assertThat(location(login(null, "error=access_denied"))).isEqualTo(LOGIN + "login_failed");
     }
 
     // ---------- 웹과 확장 세션 ----------

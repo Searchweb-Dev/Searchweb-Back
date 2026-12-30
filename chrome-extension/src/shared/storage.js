@@ -4,7 +4,8 @@ import { DEFAULT_SETTINGS } from "./config.js";
 const KEYS = Object.freeze({
   settings: "settings",
   tokens: "tokens",
-  member: "member"
+  member: "member",
+  loginError: "loginError"
 });
 
 async function getStore(defaults) {
@@ -48,4 +49,15 @@ export async function getStoredMember() {
 
 export async function setStoredMember(member) {
   await setStore({ [KEYS.member]: member });
+}
+
+// 팝업이 닫힌 사이 로그인에 실패한 이유. 다음에 팝업을 열 때 한 번만 보여 준다
+export async function setLoginError({ message, messageKey, code }) {
+  await setStore({ [KEYS.loginError]: { message, messageKey, code } });
+}
+
+export async function takeLoginError() {
+  const result = await getStore({ [KEYS.loginError]: null });
+  if (result[KEYS.loginError]) await removeStore([KEYS.loginError]);
+  return result[KEYS.loginError];
 }

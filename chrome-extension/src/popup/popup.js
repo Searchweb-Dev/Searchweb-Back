@@ -9,9 +9,9 @@ import {
   isLoginRejected,
   updateBookmark
 } from "../shared/api.js";
-import { loginWithProvider, logout } from "../shared/auth.js";
+import { logout, requestLogin } from "../shared/auth.js";
 import { browserApi, queryActiveTab, getRedirectURL } from "../shared/browserApi.js";
-import { clearTokens, getSettings, getTokens, setStoredMember, setSettings } from "../shared/storage.js";
+import { clearTokens, getSettings, getTokens, setStoredMember, setSettings, takeLoginError } from "../shared/storage.js";
 import { IS_DEV } from "../shared/config.js";
 import { describeError } from "../shared/errors.js";
 import { applyI18n, folderDisplayName, localizedError, t } from "../shared/i18n.js";
@@ -828,7 +828,8 @@ async function handleProviderClick(event) {
   setBusy(true);
   setStatus("loading", "status_logging_in");
   try {
-    state.member = await loginWithProvider(provider);
+    await requestLogin(provider);
+    state.member = await getMember();
     // 다른 계정으로 로그인했으면 앞 계정이 저장한 링크와 고른 폴더를 이어 쓰지 않는다
     if (state.savedLink && state.savedLink.memberId !== state.member.memberId) forgetAccountState();
     await setStoredMember(state.member);
@@ -866,14 +867,16 @@ function forgetAccountState() {
   state.selectedFolderName = null;
 }
 
-function showLoginRequired() {
+async function showLoginRequired() {
   showOnly("login");
-  setStatus("info", "status_login_required");
+  const loginError = await takeLoginError();
+  if (loginError) setStatusMessage("error", describeError(loginError, "error_login_failed"));
+  else setStatus("info", "status_login_required");
 }
 
 async function ensureSession() {
   if (!await getTokens()) {
-    showLoginRequired();
+    await showLoginRequired();
     return false;
   }
 
@@ -887,7 +890,7 @@ async function ensureSession() {
   } catch (error) {
     if (isLoginRejected(error)) {
       await clearTokens();
-      showLoginRequired();
+      await showLoginRequired();
     } else {
       // 서버 오류나 연결 실패다. 로그인을 유지하고 다시 시도할 수 있게 한다
       showOnly("retry");
@@ -1042,6 +1045,10 @@ function bindEvents() {
   });
   els.loginPanel.addEventListener("click", handleProviderClick);
   els.retryButton.addEventListener("click", retrySession);
+  // 로그인 중에 팝업을 닫았다가 다시 연 경우, 백그라운드에서 로그인이 끝나면 이어서 진행한다
+  browserApi.storage.onChanged.addListener((changes) => {
+    if (changes.tokens?.newValue && !els.loginPanel.classList.contains("hidden")) retrySession();
+  });
   els.saveForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     await saveBookmark();

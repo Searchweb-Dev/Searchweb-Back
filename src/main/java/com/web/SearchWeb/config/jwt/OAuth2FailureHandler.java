@@ -1,5 +1,6 @@
 package com.web.SearchWeb.config.jwt;
 
+import com.web.SearchWeb.config.security.ExtensionClients;
 import com.web.SearchWeb.config.security.HttpCookieOAuth2AuthorizationRequestRepository;
 import com.web.SearchWeb.member.service.CustomOAuth2MemberService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -10,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.stereotype.Component;
 
@@ -26,6 +28,8 @@ public class OAuth2FailureHandler extends SimpleUrlAuthenticationFailureHandler 
 
     // 인증 요청 시 생성된 쿠키(State 등) 관리 및 삭제를 위한 저장소
     private final HttpCookieOAuth2AuthorizationRequestRepository authorizationRequestRepository;
+
+    private final ExtensionClients extensionClients;
 
     // 프론트엔드 리다이렉트 기본 URI (application.yml 설정 값)
     @Value("${app.oauth2.redirect-uri}")
@@ -49,14 +53,27 @@ public class OAuth2FailureHandler extends SimpleUrlAuthenticationFailureHandler 
             log.warn("OAuth2 인증 실패: {}", exception.getLocalizedMessage());
         }
 
-        // 실패 후 이동할 주소: 프론트엔드 /login 페이지에 정해진 오류 코드만 전달
-        String targetUrl = reason.loginUrl(oauth2RedirectUri);
+        // 실패 후 이동할 주소: 확장 로그인이면 확장으로, 아니면 프론트엔드 /login 페이지로 정해진 오류 코드만 전달
+        String savedUri = authorizationRequestRepository.loadRedirectUri(request);
+        String targetUrl;
+        if (extensionClients.isAllowedRedirectUri(savedUri)) {
+            targetUrl = (isCancelled(exception) ? LoginFailureReason.CANCELLED : reason).appendTo(savedUri);
+        } else if (extensionClients.isExtensionRedirectUri(savedUri)) {
+            targetUrl = LoginFailureReason.extensionNotAllowedUrl(oauth2RedirectUri, request);
+        } else {
+            targetUrl = reason.loginUrl(oauth2RedirectUri);
+        }
 
         // 인증 과정에서 사용된 임시 쿠키(State, Redirect URI 등) 삭제
         authorizationRequestRepository.removeAuthorizationRequestCookies(request, response);
 
         // 설정된 타겟 URL로 리다이렉트 수행
         getRedirectStrategy().sendRedirect(request, response, targetUrl);
+    }
+
+    private boolean isCancelled(AuthenticationException exception) {
+        return exception instanceof OAuth2AuthenticationException oauth2Exception
+                && OAuth2ErrorCodes.ACCESS_DENIED.equals(oauth2Exception.getError().getErrorCode());
     }
 
     private LoginFailureReason reasonOf(AuthenticationException exception) {

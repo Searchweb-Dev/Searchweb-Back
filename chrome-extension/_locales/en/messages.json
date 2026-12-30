@@ -227,6 +227,18 @@
   "error_login_failed": {
     "message": "Login failed. Please try again."
   },
+  "error_login_cancelled": {
+    "message": "The login window was closed before you logged in."
+  },
+  "error_login_denied": {
+    "message": "You cancelled the login. Log in again to save links."
+  },
+  "error_login_server": {
+    "message": "Login failed because of a server problem. Try again later."
+  },
+  "error_login_email_in_use": {
+    "message": "This email uses another login method. Log in with that one."
+  },
   "error_settings_save_failed": {
     "message": "Couldn't save settings. Please try again."
   },

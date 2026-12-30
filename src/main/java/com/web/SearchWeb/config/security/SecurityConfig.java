@@ -29,9 +29,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
-import org.springframework.util.StringUtils;
 
 @Configuration
 @EnableWebSecurity
@@ -46,12 +44,10 @@ public class SecurityConfig {
     private final OAuth2SuccessHandler oAuth2SuccessHandler;
     private final OAuth2FailureHandler oAuth2FailureHandler;
     private final HttpCookieOAuth2AuthorizationRequestRepository cookieAuthorizationRequestRepository;
+    private final ExtensionClients extensionClients;
 
     @Value("${app.oauth2.redirect-uri}")
     private String oauth2RedirectUri;
-
-    @Value("${app.extension.allowed-origins:}")
-    private String extensionAllowedOrigins;
 
 
     @Bean
@@ -157,12 +153,7 @@ public class SecurityConfig {
         
         List<String> allowedOrigins = new ArrayList<>();
         allowedOrigins.add(extractOrigin(oauth2RedirectUri));
-        if (StringUtils.hasText(extensionAllowedOrigins)) {
-            Arrays.stream(extensionAllowedOrigins.split(","))
-                    .map(String::trim)
-                    .filter(StringUtils::hasText)
-                    .forEach(allowedOrigins::add);
-        }
+        allowedOrigins.addAll(extensionClients.origins());
         configuration.setAllowedOrigins(allowedOrigins);                   // 허용할 프론트엔드 및 확장 프로그램 도메인 설정
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")); // 어떤 HTTP 메서드를 허용할지 설정
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Cookie"));          // 어떤 헤더를 포함해야되는 설정
